@@ -413,27 +413,32 @@ writers. `tests/oracle/test_reports_oracle.py` (marked `oracle`) reads the
   late on their newest date. leadline's reports then run on a copy of what
   the script left, so both read the same rows, the health row included.
   The real folder is only read.
-- **The lines file.** The config has one file of lines blocks, the
-  counterpart of the file the script's lines writer rewrites whole
-  (`../TRENDS.md`, a constant in the test); the two names may differ. A
-  config with more or fewer fails the test.
-- **Starting files.** Both sides start from the real report files with any
-  leadline marker lines taken out, so the test holds whether or not they
-  carry markers; the script's side holds the lines file under the script's
-  name. For leadline, each report file then starts as its first write
-  finds it. A file of table blocks is that text with markers put around
-  the tables the blocks name (by their header line). The lines file starts
-  empty, as the script writes it whole.
-- **Match rule.** A file of table blocks, its marker lines taken out, must
-  be the script's file byte for byte, so the tables match and nothing
-  outside them is lost. The lines file must hold, in its blocks with
-  something to show, a blank line apart, every line of the script's lines
-  file in the script's order. Lines leadline adds between them pass: the
-  script is frozen, so a project added since has no counterpart there, and
-  the summary grows as leadline collects more.
+- **The script's files.** The script writes two: its tables file (the
+  page its `LEGACY_FILE` line names, read from the script), whose tables
+  it rewrites in place, and its lines file (`../TRENDS.md`, a constant in
+  the test), which it rewrites whole. The config must have a file of the
+  tables file's name; its lines blocks may be in any of its files. Other
+  files, and their table blocks, are leadline's own reports, which the
+  script has nothing to match.
+- **Starting files.** Each report file starts from the real one without
+  its lines blocks and with any marker lines taken out, so the test holds
+  whether or not the files carry markers. For leadline, markers then go
+  around the tables its table blocks name (by their header line), as its
+  first write would find them. The script's side starts with the tables
+  file only: nothing reads its lines file back.
+- **Match rule.** The tables file, without its lines blocks and marker
+  lines, must be the script's byte for byte, but for blank lines at its
+  ends (where new lines blocks went), so the tables match and nothing
+  outside them is lost. The config's lines blocks with something to show,
+  in config order across its files, must hold every line of the script's
+  lines file in the script's order. Lines leadline adds between them pass:
+  the script is frozen, so a project added since has no counterpart there,
+  and the summary grows as leadline collects more.
 - **Allowed differences** are listed in the test, each with its reason:
   the script's stale line (it uses its own list of lagging files, where
   leadline uses [one definition](ARCHITECTURE.md#terms)); the version line
   (the page names what generated it, `- leadline <version>` where the
-  script writes `- Script <version>`); and the script's section headings
-  over nothing (a block with nothing to show is only its markers).
+  script writes `- Script <version>`); a page's title line (`# `, the
+  config's: the script titled its one lines file, a config titles each of
+  its pages); and the script's section headings over nothing (a block with
+  nothing to show is only its markers).

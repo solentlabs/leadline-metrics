@@ -7,23 +7,22 @@ only read. The script runs its freshness check and its report writers on a copy 
 the oracle harness; leadline's engine then runs the config on a copy of what the script left, so both read the
 same rows, the health row included.
 
-The config has one file of lines blocks, the lines file: the counterpart of the script's SCRIPT_LINES, whose name
-may differ. Where it has several, the lines file is the one with the `critical` block, and the others are
-leadline's own reports, which the script has nothing to match and the test leaves alone. Both sides start from
-the real report files with any leadline marker lines taken out, so the test holds whether or not they carry
-markers; the script's side holds the lines file under the script's name. Each report file is prepared as its
-first leadline write would find it: a file of table blocks is that text with markers put around the tables the
-blocks name (found by their header line), and the lines file starts empty, since the script
-rewrites it whole. Then:
+The script writes two report files: its tables file (the page its LEGACY_FILE line names), whose tables it
+rewrites in place, and SCRIPT_LINES, which it rewrites whole. The config must have a file of the tables file's
+name. Each report file starts from the real one without its lines blocks and with any marker lines taken out, so
+the test holds whether or not the files carry markers; for leadline, markers then go around the tables its table
+blocks name (found by their header line), as its first write would find them. The script's side starts with the
+tables file only, since nothing reads SCRIPT_LINES back. Then:
 
-- a file of table blocks, once its marker lines are taken out, is the script's file, byte for byte: the tables
-  match and nothing outside them is lost;
-- the lines file holds, in its blocks with something to show, in order and a blank line apart, every line of the
-  script's SCRIPT_LINES, in the script's order. Lines leadline adds between them pass: the script is frozen, so
-  a summary of a project it never knew has no counterpart, and the summary grows as leadline collects more.
+- the tables file, without its lines blocks and marker lines, is the script's, byte for byte but for blank lines at
+  its ends (where new lines blocks went): the tables match and nothing outside them is lost;
+- the config's lines blocks with something to show, in config order across its files, hold every line of the
+  script's SCRIPT_LINES, in the script's order. Lines leadline adds between them pass: the script is frozen, so a
+  summary of a project it never knew has no counterpart, and the summary grows as leadline collects more.
 
-In the lines file only the differences in DECIDED may remain, lines that match one of its patterns left
-out on both sides, and the script's headings over nothing (EMPTY_SECTION).
+Other files, and their table blocks, are leadline's own reports, which the script has nothing to match. In the
+lines only the differences in DECIDED may remain, lines that match one of its patterns left out on both sides, and
+the script's headings over nothing (EMPTY_SECTION).
 """
 
 from __future__ import annotations
@@ -56,6 +55,7 @@ SCRIPT_LINES = "../TRENDS.md"
 DECIDED = {
     r"^- Stale: ": "stale is health's term, where each source says whether it lags (ARCHITECTURE, 'Terms')",
     r"^- (?:Script|leadline) ": "the version line names what generated the page, leadline or the script",
+    r"^# ": "a page's title is the config's: the script titled its one lines file, a config titles each of its pages",
 }
 # A block with nothing to show is only its markers (ADR: reports are config-driven marked blocks), where the
 # script writes some sections' headings over nothing.
@@ -63,9 +63,10 @@ EMPTY_SECTION = re.compile(r"\n## [^\n]*\n\n(?=\n## |\Z)")
 
 
 def _decided(text: str) -> list[str]:
-    # The script starts the file with a blank line when nothing is critical; leadline writes none.
-    lines = EMPTY_SECTION.sub("", text).strip("\n").splitlines()
-    return [line for line in lines if not any(re.search(pattern, line) for pattern in DECIDED)]
+    # Blank lines at the ends are left out after the decided lines are: the script starts the file with a blank line
+    # when nothing is critical, and one follows its title, where leadline writes none.
+    kept = (line for line in EMPTY_SECTION.sub("", text).splitlines() if not any(re.search(p, line) for p in DECIDED))
+    return "\n".join(kept).strip("\n").splitlines()
 
 
 def _missing(expected: Sequence[str], actual: Sequence[str]) -> list[str]:
@@ -116,34 +117,52 @@ def _marked(text: str, entries: Sequence[Mapping[str, Any]]) -> str:
     return "".join(lines)
 
 
-def _blocks(text: str) -> list[str]:
-    """The text of each block in `text` with something to show, markers left out, in order."""
-    found = re.findall(r"^<!-- leadline:start (\S+) -->\n(.*?)^<!-- leadline:end \1 -->\n", text, re.M | re.S)
-    return [body for _, body in found if body]
+def _tables_file(script: Path) -> str:
+    """The script's tables file, relative to the metrics folder, from the one line that names it."""
+    found = re.search(r'^LEGACY_FILE="\$\{BASE_DIR\}/([^"/]+)"$', script.read_text(encoding="utf-8"), re.M)
+    assert found, "the script names no tables file"
+    return f"../{found.group(1)}"
+
+
+def _block(text: str, name: str) -> str:
+    """The text of block `name` in `text`, markers left out; "" where it has none."""
+    found = re.search(
+        rf"^<!-- leadline:start {re.escape(name)} -->\n(.*?)^<!-- leadline:end {re.escape(name)} -->\n",
+        text,
+        re.M | re.S,
+    )
+    return found.group(1) if found else ""
+
+
+def _without(text: str, names: Sequence[str]) -> str:
+    """`text` without the blocks `names`, markers and text both."""
+    for name in names:
+        text = re.sub(
+            rf"^<!-- leadline:start {re.escape(name)} -->\n.*?^<!-- leadline:end {re.escape(name)} -->\n",
+            "",
+            text,
+            flags=re.M | re.S,
+        )
+    return text
 
 
 def _unmarked(text: str) -> str:
     return re.sub(r"^<!-- leadline:(?:start|end) \S+ -->\n", "", text, flags=re.M)
 
 
-def _without_critical(text: str) -> str:
-    """`text` without the critical lines: the script has none, and last night's would be carried into its file."""
-    return re.sub(r"^## Critical\n.*?(?=^# )", "", text, flags=re.M | re.S)
-
-
 def test_the_reports_config_gives_the_scripts_reports(tmp_path: Path) -> None:
     script = script_harness.script_path()
     real = script.parent / "metrics"
-    files = _by_file(_config())
-    cfg = [entry for entries in files.values() for entry in entries]
-    lines_files = [file for file, entries in files.items() if not all("table" in entry for entry in entries)]
-    if len(lines_files) > 1:  # the others are leadline's own reports, which the script has no counterpart of
-        lines_files = [file for file in lines_files if any(entry["block"] == "critical" for entry in files[file])]
-    assert len(lines_files) == 1, f"the config has {len(lines_files)} files of lines blocks, the script one"
-    lines_file = lines_files[0]
-    script_name = {lines_file: SCRIPT_LINES}
-    own = [file for file in files if file != lines_file and not all("table" in entry for entry in files[file])]
-    files = {file: entries for file, entries in files.items() if file not in own}
+    cfg = _config()
+    files = _by_file(cfg)
+    tables_file = _tables_file(script)
+    assert tables_file in files, f"the config has no {tables_file}, the script's tables file"
+    lines_of = {file: [e["block"] for e in entries if "table" not in e] for file, entries in files.items()}
+    start = {
+        file: _unmarked(_without((real / file).read_text(encoding="utf-8"), lines_of[file]))
+        for file in files
+        if (real / file).exists()
+    }
 
     case = tmp_path / "case"
     shutil.copytree(real, case / "seed", ignore=lambda _, names: [n for n in names if not n.endswith(".jsonl")])
@@ -151,29 +170,27 @@ def test_the_reports_config_gives_the_scripts_reports(tmp_path: Path) -> None:
     (case / "case.json").write_text(json.dumps({"now": _now(case / "seed"), "calls": CALLS}), encoding="utf-8")
     work = tmp_path / "script"
     (work / "community").mkdir(parents=True)
-    start = {file: _unmarked((real / file).read_text(encoding="utf-8")) for file in files if (real / file).exists()}
-    for file, text in start.items():
-        seeded = Path(os.path.normpath(work / "community" / "metrics" / script_name.get(file, file)))
-        seeded.write_text(_without_critical(text) if file == lines_file else text, encoding="utf-8")
+    Path(os.path.normpath(work / "community" / "metrics" / tables_file)).write_text(
+        start.get(tables_file, ""), encoding="utf-8"
+    )
     done = script_harness.run_script(case, work)
     assert done.returncode == 0, done.output
     assert done.unmatched == []
 
     out = tmp_path / "leadline" / "community" / "metrics"
     shutil.copytree(done.metrics, out, ignore=lambda _, names: [n for n in names if not n.endswith(".jsonl")])
-    for file, entries in files.items():
-        if all("table" in entry for entry in entries):
-            (out / file).write_text(_marked(start[file], entries), encoding="utf-8")
+    for file, text in start.items():
+        (out / file).write_text(_marked(text, [e for e in files[file] if "table" in e]), encoding="utf-8")
     ctx = Context(
         now=datetime.now(timezone.utc), out_dir=out, log=logging.getLogger("leadline"), http=Http("oracle/1.0")
     )
     reports.write(ctx, cfg)
     assert ctx.critical == []
 
-    for file in files:
-        expected = (done.metrics / script_name.get(file, file)).read_text(encoding="utf-8")
-        text = (out / file).read_text(encoding="utf-8")
-        if file == lines_file:
-            assert _missing(_decided(expected), _decided("\n".join(_blocks(text)))) == [], file
-        else:
-            assert _unmarked(text) == expected, file
+    expected = (done.metrics / tables_file).read_text(encoding="utf-8")
+    written = _unmarked(_without((out / tables_file).read_text(encoding="utf-8"), lines_of[tables_file]))
+    assert written.strip("\n") == expected.strip("\n"), tables_file
+    texts = {file: (out / file).read_text(encoding="utf-8") for file in files}
+    shown = [_block(texts[e["file"]], e["block"]) for e in cfg if "table" not in e]
+    lines = (done.metrics / SCRIPT_LINES).read_text(encoding="utf-8")
+    assert _missing(_decided(lines), _decided("\n".join(body for body in shown if body))) == []

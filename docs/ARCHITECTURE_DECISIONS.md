@@ -500,6 +500,22 @@ a report cannot differ. Loading only the `spec` makes the separation a
 property the code has, which a test checks (no `source` module and no HTTP
 is imported), not a promise.
 
+## The report oracle holds the script's lines across files
+
+**Decision:** The reports oracle (`docs/TESTING.md`, "Reports against the
+script") holds the script's two report files to the config by kind, not by
+file: the script's tables file to the file of the same name, its tables
+byte for byte, and the script's lines file to all the config's lines
+blocks, in config order across its files, every script line in the
+script's order.
+
+**Rationale:** The script wrote one project's numbers into one lines file.
+A config that covers several projects puts a project's detail on its own
+page and an overview of all of them in another file, so the script's lines
+end up in more than one file. Holding them by kind keeps the check as
+strict (every script line, in order, and the tables exact) while the
+config is free to place blocks where a reader wants them.
+
 ## The trends viewer draws its own SVG
 
 **Decision:** Every run writes `trends.json`, the history of each field
