@@ -3,6 +3,16 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [SemVer](https://semver.org/).
 
+## 0.9.8 - 2026-11-30
+
+- `github_contributor_locations` with `comments` set also reads a
+  diagnostics file a person attached in their own comment, where the region
+  table reads attached files: its zone places a person still without a
+  region (`timezone_inference`). Before, only a file linked in an issue body
+  was read, so a file attached in a reply, as people usually attach them,
+  placed nobody. The first run after the update reads the comments of every
+  unplaced person's issues once.
+
 ## 0.9.7 - 2026-11-27
 
 - A Python prerelease tag (`0.1.0b1`, `1.2.0rc1`) counts as a prerelease, as

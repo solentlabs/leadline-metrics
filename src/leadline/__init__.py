@@ -1,3 +1,3 @@
 """leadline: daily adoption and health metrics for software projects."""
 
-__version__ = "0.9.7"
+__version__ = "0.9.8"
