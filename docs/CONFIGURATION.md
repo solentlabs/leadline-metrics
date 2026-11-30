@@ -364,8 +364,10 @@ them).
 - **Comments.** `github_contributor_locations`' entry may set `"comments":
   true`: a person still without a region gets the first `text` rule found in
   their own comments (the first 500 characters of each) on the issues of
-  the people still unplaced, `comment_inference`. Their issues' comments are
-  all read the first night and again after a `text` rule changes, then one
+  the people still unplaced, `comment_inference`, or, where the table reads
+  attached files, the zone in the first file their own comments link,
+  `timezone_inference`. Their issues' comments are all read the first night
+  and again after a `text` rule or the attachment settings change, then one
   issue a run; the row's `comments_read` holds what was read. The people
   still unplaced are listed in the log with their issue numbers, for adding
   rules (ADR: a person's region from their own comments, bounded by what the

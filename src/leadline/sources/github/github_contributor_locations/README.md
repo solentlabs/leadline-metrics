@@ -32,12 +32,14 @@ How the source works and where it differs from the script it replaces:
 the docstring in `__init__.py`.
 
 `comments`, off unless set: a person whose region is still unknown after their
-profile, forms and issue text gets the first region of the table's `text` rules
-found in the first 500 characters of their own comments on the issues of the
-people still unplaced (`comment_inference`). A comment places only its author:
-another person's comment names another person's provider. Those issues' comments
-are read once, the first night and again whenever a `text` rule changes; after
-that, one issue a run, an unread one first, then one changed since it was read
+profile, forms, issue text and files gets the first region of the table's
+`text` rules found in the first 500 characters of their own comments on the
+issues of the people still unplaced (`comment_inference`), or, where the table
+reads attached files, the zone in the first file their own comments link
+(`timezone_inference`). A comment places only its author: another person's
+comment names another person's provider. Those issues' comments are read once,
+the first night and again whenever a `text` rule or the attachment settings
+change; after that, one issue a run, an unread one first, then one changed since it was read
 (`updated_at`). A person with no region is listed in the log with their issue
 numbers (`Unplaced contributors in <repo>: login (#1, #2), ...`). A new ISP
 rule is a config change: the next night reads the comments again under it
@@ -60,8 +62,10 @@ logged by rule and regions (`WARN: zone rule 'x' gives A where a profile says B
 (n)`). A person a profile or an answer placed is read too, only to check it.
 Files are read once, the first night and again whenever the attachment settings
 or the zones change (a refreshed places table changes them); after that, one
-file a run, an unread one first, then one whose link changed. Only the region
-is kept (ADR: a region from the zone in an attached file, bounded by the row).
+file a run, an unread one first, then one whose link changed. With `comments`
+set, a file linked in a person's own comment is read too (`comments`, above). Only the
+region is kept (ADR: a region from the zone in
+an attached file, bounded by the row).
 
 Known regions, off unless the entry's table sets `known`
 (docs/CONFIGURATION.md): a login mapped to a region the table gives. A person

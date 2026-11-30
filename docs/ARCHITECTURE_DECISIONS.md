@@ -769,15 +769,20 @@ from pointing at a person.
 comments, under the table's `text` rules: the first 500 characters of each
 comment on the issues the unplaced people opened, the same limit as an issue
 body. A comment places only its author. The source is `comment_inference`.
-The row remembers what was read in `comments_read`: a fingerprint of the
-table's `text` rules and each issue's `updated_at` when its comments were
-read. With no such row, or one read under other `text` rules, every issue of
+Where the table reads attached files, the zone in the first file the
+author's own comments link places them before their comments' text does,
+as a file in an issue body would (`timezone_inference`; a region from the
+zone in an attached file). The row remembers what was read in
+`comments_read`: a fingerprint of the table's `text` rules and attachment
+settings, and each issue's `updated_at` when its comments were read. With
+no such row, or one read under other rules, every issue of
 the unplaced people is read once; after that, at most one issue a run, an
-unread one first, then one changed since it was read. What a run found stays
-in the people's entries, so no comment is kept. A person a later run places
-by a profile, form or issue text loses the placement. Each night's log lists
-the people still unplaced with their issue numbers, for a person to add
-rules from.
+unread one first, then one changed since it was read. An issue whose file
+fails to download (not one the service no longer has) is read again later.
+What a run found stays in the people's entries, so no comment is kept. A
+person a later run places by a profile, form or issue text loses the
+placement. Each night's log lists the people still unplaced with their issue
+numbers, for a person to add rules from.
 
 **Rationale:**
 
@@ -788,7 +793,12 @@ rules from.
   signal as strong as an issue body's.
 - **The first 500 characters** match how issue text is read and leave out
   the logs and captures that long comments hold, whose bytes match short
-  keywords by chance.
+  keywords by chance. A file link can't match by chance, so it is looked for
+  in the whole comment.
+- **A file in a comment is the author's own too.** People attach
+  diagnostics when a maintainer asks, so more often in a reply than in the
+  issue body. The comments are read anyway, so a file costs one request, and
+  only for a person with no region yet.
 - **Requests stay bounded without a new file.** A comment can't be asked
   for in bulk, so each issue is a request. The row's own state tells a run
   what it has read, so the pass happens once and a night adds one request
@@ -871,8 +881,9 @@ enough, as a person has one zone.
   script's requests and writes the script's rows.
 
 The cost: `timezones_read` is a field the script's rows lack, on the run
-date's row only, as `comments_read` is. A file attached in a comment, not a
-body, is not seen (reading it would cost a request per issue). A person whose
+date's row only, as `comments_read` is. A file attached in a comment is read
+only where the entry sets `comments` (a person's region from their own
+comments). A person whose
 file has no zone, or one no rule names, stays as they were, and a link the
 service no longer serves (a private repo) is logged and tried again within
 the bound. A change in who is checked by the zone changes

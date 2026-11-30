@@ -443,11 +443,13 @@ def test_comments_is_a_boolean_entry_setting() -> None:
     ]
 
 
-def test_the_fingerprint_follows_the_text_rules_only() -> None:
+def test_the_fingerprint_follows_the_text_rules_and_the_attachment_settings_only() -> None:
     more = {**gcl.REGIONS, "text": [*gcl.REGIONS["text"], {"region": "FR", "keywords": ["orange"]}]}
     places = {**gcl.REGIONS, "location": []}
+    zoned = {**gcl.REGIONS, "zones": [{"region": "US", "keywords": ["area-a/city-1"]}]}
 
     assert comments.fingerprint(more) != RULES
+    assert comments.fingerprint(zoned) != RULES
     assert comments.fingerprint(places) == RULES
 
 
@@ -933,6 +935,90 @@ def test_a_zone_placed_person_is_not_asked_about_in_their_comments(tmp_path: Pat
 
     assert people(done) == {"alpha-user": ("US", "timezone_inference")}
     assert json.loads(done.rows[FILE].splitlines()[-1])["comments_read"]["issues"] == {}
+
+
+ZONING_COMMENTS = [{**ZONING[0], "comments": True}]
+
+
+def linking(n: int, before: str = "") -> str:
+    """A comment's text linking file `n`, after `before`."""
+    return f"{before} Here it is: [d.json]({file_url(n)})"
+
+
+def test_a_file_a_person_attached_in_their_own_comment_places_them_by_its_zone(tmp_path: Path) -> None:
+    """The link is found anywhere in the comment; only the text rules stop at its first 500 characters."""
+    items = [gcl.opened(1, "alpha-user")]
+
+    done = zoning(tmp_path, items, said(1, ("alpha-user", linking(7, "x" * 600))), zone_file(7), cfg=ZONING_COMMENTS)
+
+    assert people(done) == {"alpha-user": ("US", "timezone_inference")}
+    assert state(done)["issues"] == {"1": STAMP}
+
+
+def test_a_zone_in_a_comments_file_outranks_the_text_of_the_comments(tmp_path: Path) -> None:
+    items = [gcl.opened(1, "alpha-user")]
+
+    done = zoning(
+        tmp_path, items, said(1, ("alpha-user", linking(7, "I am on Ziggo"))), zone_file(7, "area-a/city-2"),
+        cfg=ZONING_COMMENTS,
+    )  # fmt: skip
+
+    assert people(done) == {"alpha-user": ("CA", "timezone_inference")}
+
+
+def test_a_file_in_someone_elses_comment_places_nobody(tmp_path: Path) -> None:
+    items = [gcl.opened(1, "alpha-user")]
+
+    done = zoning(tmp_path, items, said(1, ("example-maintainer", linking(7))), cfg=ZONING_COMMENTS)
+
+    assert people(done) == {"alpha-user": ("unknown", "unknown")}
+
+
+def test_a_comments_file_that_gives_no_zone_leaves_the_text_of_the_comments(tmp_path: Path) -> None:
+    items = [gcl.opened(1, "alpha-user")]
+
+    done = zoning(
+        tmp_path, items, said(1, ("alpha-user", linking(7, "I'm on Comcast"))), zone_file(7, None), cfg=ZONING_COMMENTS
+    )
+
+    assert people(done) == {"alpha-user": ("US", "comment_inference")}
+
+
+def test_a_failed_request_for_a_comments_file_leaves_the_issue_to_be_read_again(tmp_path: Path) -> None:
+    items = [gcl.opened(1, "alpha-user")]
+
+    done = zoning(tmp_path, items, said(1, ("alpha-user", linking(7))), failed(file_url(7)), cfg=ZONING_COMMENTS)
+
+    assert people(done) == {"alpha-user": ("unknown", "unknown")}
+    assert state(done)["issues"] == {}
+    assert "WARN: Failed to fetch the file of issue 1: HTTP 000" in done.log
+    assert (done.status, done.ctx.critical) == (0, [])
+
+
+def test_a_comments_file_the_service_no_longer_has_is_read_once(tmp_path: Path) -> None:
+    items = [gcl.opened(1, "alpha-user")]
+
+    done = zoning(
+        tmp_path, items, said(1, ("alpha-user", linking(7))), exchange(file_url(7), "", status=404),
+        cfg=ZONING_COMMENTS,
+    )  # fmt: skip
+
+    assert people(done) == {"alpha-user": ("unknown", "unknown")}
+    assert state(done)["issues"] == {"1": STAMP}
+
+
+def test_a_comments_zone_placement_stays_on_a_night_that_reads_nothing(tmp_path: Path) -> None:
+    placed = entry("alpha-user", "US", "timezone_inference")
+    seed = json.dumps(
+        {
+            **json.loads(stored({"1": STAMP}, placed, rules=comments.fingerprint(ZONING_TABLE))),
+            "timezones_read": {"rules": ZONE_RULES, "issues": {}},
+        }
+    )
+
+    done = zoning(tmp_path, [gcl.opened(1, "alpha-user")], seed=seed + "\n", cfg=ZONING_COMMENTS)
+
+    assert people(done) == {"alpha-user": ("US", "timezone_inference")}
 
 
 def test_past_days_follow_the_zone_placements_and_carry_no_state(tmp_path: Path) -> None:

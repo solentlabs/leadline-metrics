@@ -1,7 +1,8 @@
 """github_contributor_locations: a region from the zone in a file a person attached to an issue.
 
 Where an entry's region table sets `attachment`, `attachment_value` and `zones` (config.py), the first file the
-`attachment` regex finds in the body of a person's newest issue (not a pull request) is fetched, the first group
+`attachment` regex finds in the body of a person's newest issue (not a pull request) is fetched (comments.py reads a
+file in a person's own comment the same way, through read_zone), the first group
 of `attachment_value` is read in its text, and the first `zones` rule with a keyword in that value gives a region
 (`timezone_inference`). A zone outranks a modem and issue text, not the answer to the provider question, and not
 a profile: where a zone's region differs from a profile's, from the answer's, or from the modem's or text's it
@@ -21,10 +22,10 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from leadline import config
+from leadline import config, store
 from leadline.context import Context
 from leadline.http import HttpError
-from leadline.sources.github.github_contributor_locations import comments, spec
+from leadline.sources.github.github_contributor_locations import spec
 from leadline.storage import File
 
 SOURCE = "timezone_inference"  # a person's source where a zone gave their region
@@ -54,7 +55,7 @@ def place(
     The zone only checks a person in `checked` (placed by the answer to the provider question) or placed by a profile.
     """
     table, key = entry["regions"], fingerprint(entry["regions"])
-    held = comments.held_row(file, STATE)
+    held = held_row(file, STATE)
     nightly = held is not None and held[0] == key
     read = dict(held[1]) if held is not None and nightly else {}
     kept = {p["login"]: p for p in held[2] if p.get("source") == SOURCE} if held is not None and nightly else {}
@@ -69,18 +70,13 @@ def place(
     disagreeing: Counter[tuple[str, str, str, str]] = Counter()
     for number, login, url in wanted[:1] if nightly else wanted:
         try:
-            text = ctx.http.request(url).body.decode("utf-8", "replace")  # no token: another host, a public link
+            rule = read_zone(ctx, table, url, number)
         except HttpError as e:
-            if e.code not in GONE:
-                ctx.log.info("WARN: Failed to fetch the file of issue %d: HTTP %s", number, e.http_code)
-                if nightly:
-                    break
-                continue
-            ctx.log.info("WARN: The file of issue %d is gone: HTTP %s", number, e.http_code)
-            text = ""
+            ctx.log.info("WARN: Failed to fetch the file of issue %d: HTTP %s", number, e.http_code)
+            if nightly:
+                break
+            continue
         read[str(number)] = url
-        value = config.find_value(table, text)
-        rule = config.zone_rule(table, value) if value else None
         if rule is not None:
             people = [
                 _with_zone(p, rule, disagreeing, p["login"] in checked) if p["login"] == login else p for p in people
@@ -88,6 +84,34 @@ def place(
     for (keyword, region, found, clue), n in sorted(disagreeing.items(), key=lambda item: (-item[1], item[0])):
         ctx.log.info("WARN: zone rule '%s' gives %s where %s says %s (%d)", keyword, region, clue, found, n)
     return people, {"rules": key, "issues": dict(sorted(read.items(), key=lambda item: int(item[0])))}
+
+
+def read_zone(ctx: Context, table: dict[str, Any], url: str, number: int) -> tuple[str, str] | None:
+    """The `zones` rule (its region and keyword) the zone in the file at `url`, attached on issue `number`, gives, or
+    None; a file the service no longer has (GONE) gives none. Raises HttpError for any other failure."""
+    try:
+        text = ctx.http.request(url).body.decode("utf-8", "replace")  # no token: another host, a public link
+    except HttpError as e:
+        if e.code not in GONE:
+            raise
+        ctx.log.info("WARN: The file of issue %d is gone: HTTP %s", number, e.http_code)
+        return None
+    value = config.find_value(table, text)
+    return config.zone_rule(table, value) if value else None
+
+
+def held_row(file: File, field: str) -> tuple[Any, dict[str, str], list[dict[str, Any]]] | None:
+    """The fingerprint, issues read and people of the newest stored row that remembers its `field` (the comments'
+    state or the files'), or None."""
+    rows = store.rows_by_date(file)
+    for date in sorted(rows, reverse=True):
+        row = rows[date]
+        state, people = row.get(field), row.get("contributors")
+        if not (store.is_good(row) or row.get("status") == store.PARTIAL):
+            continue
+        if isinstance(state, dict) and isinstance(state.get("issues"), dict) and isinstance(people, list):
+            return state.get("rules"), state["issues"], [p for p in people if isinstance(p, dict)]
+    return None
 
 
 def _open(person: dict[str, Any], eligible: set[str], checked: set[str]) -> bool:

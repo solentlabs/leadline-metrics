@@ -12,7 +12,7 @@ how many have a location and how many a region, the count per region, and each p
 
 Where the entry sets `comments`, a person left without a region also gets one from their own comments on the issues
 of the people still unplaced, under the same `text` rules, within a bound on requests (`comment_inference`;
-comments.py).
+comments.py), or from the zone in a file their own comment links, where the table reads attached files.
 
 Where every profile was read, it also recomputes the row of each past day, from the first person's first
 issue to the day before the run's (store.recompute_days): the people who had opened an issue or pull

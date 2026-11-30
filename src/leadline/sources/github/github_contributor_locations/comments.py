@@ -4,24 +4,26 @@ Where an entry sets `comments`, a person whose region is still unknown after the
 text (their profile read) gets the first region of the entry's `text` rules found in their own comments, the first
 500 characters of each, on the issues the unplaced people opened. Only a comment's author is placed by it: someone
 else's comment names someone else's provider (a maintainer's link, another user's report). Their source is
-`comment_inference`; `[bot]` comments are left out.
+`comment_inference`; `[bot]` comments are left out. Where the table reads attached files (timezones.py), the zone in
+the first file a person's own comments link, anywhere in a comment, places them before their comments' text does
+(`timezone_inference`); an issue whose file fails, not one the service no longer has, is read again later.
 
-Requests are bounded by what the row remembers (`comments_read`): the `text` rules' fingerprint and, for each issue
-whose comments were read, its `updated_at` then. With no such row, or one read under other rules, every unplaced
-person's issues are read (the pass); after that, at most one issue a run: the unread ones first, then one that changed
-since it was read, the lowest number first. What a run found stays in the people's entries, so the comments are never
-kept, and a person a later run places by other means loses the placement.
+Requests are bounded by what the row remembers (`comments_read`): the fingerprint of the `text` rules and attachment
+settings and, for each issue whose comments were read, its `updated_at` then. With no such row, or one read under
+other rules, every unplaced person's issues are read (the pass); after that, at most one issue a run: the unread ones
+first, then one that changed since it was read, the lowest number first. What a run found stays in the people's
+entries, so the comments are never kept, and a person a later run places by other means loses the placement.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from leadline import config, store
+from leadline import config
 from leadline.context import Context
 from leadline.http import HttpError, UnusableError, read_json, unexpected
 from leadline.sources.github import api as github
-from leadline.sources.github.github_contributor_locations import spec
+from leadline.sources.github.github_contributor_locations import spec, timezones
 from leadline.storage import File
 
 SOURCE = "comment_inference"  # a person's source where a comment gave their region
@@ -30,8 +32,9 @@ KIND = "comments"
 
 
 def fingerprint(table: dict[str, Any]) -> str:
-    """A short name for the table's `text` rules, which change when they do and not with its other rules."""
-    return config.fingerprint(table.get("text", []))
+    """A short name for the table's `text` rules and attachment settings, which change when they do and not with its
+    other rules."""
+    return config.fingerprint([table.get("text", []), timezones.fingerprint(table)])
 
 
 def place(
@@ -39,7 +42,7 @@ def place(
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """`people` with the region comments give each unplaced one, and the state for the row (module docstring)."""
     table, key = entry["regions"], fingerprint(entry["regions"])
-    held = held_row(file, STATE)
+    held = timezones.held_row(file, STATE)
     nightly = held is not None and held[0] == key
     read = dict(held[1]) if held is not None and nightly else {}
     kept = {p["login"]: p for p in held[2] if p.get("source") == SOURCE} if held is not None and nightly else {}
@@ -63,8 +66,14 @@ def place(
             if nightly:
                 break
             continue
+        try:
+            people = _placed(ctx, table, people, said, number)
+        except HttpError as e:
+            ctx.log.info("WARN: Failed to fetch the file of issue %d: HTTP %s", number, e.http_code)
+            if nightly:
+                break
+            continue
         read[str(number)] = updated[number]
-        people = _placed(table, people, said)
     _list_unplaced(ctx, entry["repo"], people, issues)
     return people, {"rules": key, "issues": dict(sorted(read.items(), key=lambda item: int(item[0])))}
 
@@ -73,22 +82,8 @@ def _unplaced(person: dict[str, Any]) -> bool:
     return bool(person["region"] == spec.UNKNOWN)  # a person whose profile no run read has none
 
 
-def held_row(file: File, field: str) -> tuple[Any, dict[str, str], list[dict[str, Any]]] | None:
-    """The fingerprint, issues read and people of the newest stored row that remembers its `field` (the comments'
-    state or the files'), or None."""
-    rows = store.rows_by_date(file)
-    for date in sorted(rows, reverse=True):
-        row = rows[date]
-        state, people = row.get(field), row.get("contributors")
-        if not (store.is_good(row) or row.get("status") == store.PARTIAL):
-            continue
-        if isinstance(state, dict) and isinstance(state.get("issues"), dict) and isinstance(people, list):
-            return state.get("rules"), state["issues"], [p for p in people if isinstance(p, dict)]
-    return None
-
-
 def _comments(ctx: Context, repo: str, number: int) -> list[tuple[str, str]]:
-    """Each comment on an issue, as its author's login and its text; `[bot]` authors and null users left out."""
+    """Each comment on an issue, as its author's login and its whole text; `[bot]` authors and null users left out."""
     pages = github.numbered_pages(ctx, f"{github.API}/repos/{repo}/issues/{number}/{KIND}?per_page=100")
     found = []
     for page in pages:
@@ -101,17 +96,28 @@ def _comments(ctx: Context, repo: str, number: int) -> list[tuple[str, str]]:
             if not (isinstance(body, str) and (user is None or isinstance(login, str))):
                 raise unexpected(KIND)
             if login and not login.endswith("[bot]"):
-                found.append((login, body[: spec.BODY_CHARS]))
+                found.append((login, body))
     return found
 
 
-def _placed(table: dict[str, Any], people: list[dict[str, Any]], said: list[tuple[str, str]]) -> list[dict[str, Any]]:
-    """`people`, each unplaced one given the region of their own comments on the issue."""
-    return [_with_region(table, person, said) if _unplaced(person) else person for person in people]
+def _placed(
+    ctx: Context, table: dict[str, Any], people: list[dict[str, Any]], said: list[tuple[str, str]], number: int
+) -> list[dict[str, Any]]:
+    """`people`, each unplaced one given the region of their own comments on issue `number`. Raises HttpError for a
+    file that failed (timezones.read_zone)."""
+    return [_with_region(ctx, table, person, said, number) if _unplaced(person) else person for person in people]
 
 
-def _with_region(table: dict[str, Any], person: dict[str, Any], said: list[tuple[str, str]]) -> dict[str, Any]:
-    region = config.find_region(table, " ".join(text for login, text in said if login == person["login"]))
+def _with_region(
+    ctx: Context, table: dict[str, Any], person: dict[str, Any], said: list[tuple[str, str]], number: int
+) -> dict[str, Any]:
+    """`person` placed by the zone in the first file their own comments link, else by the start of their comments."""
+    own = [text for login, text in said if login == person["login"]]
+    url = next(filter(None, (config.find_attachment(table, text) for text in own)), None)
+    rule = timezones.read_zone(ctx, table, url, number) if url else None
+    if rule is not None:
+        return {**person, "region": rule[0], "source": timezones.SOURCE}
+    region = config.find_region(table, " ".join(text[: spec.BODY_CHARS] for text in own))
     return {**person, "region": region, "source": SOURCE} if region else person
 
 
