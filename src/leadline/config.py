@@ -675,7 +675,9 @@ class Shown(NamedTuple):
     with one path it is the one without `minus`) shades the area between this field's line and that field's line, on
     the dates where both have a number. `tip` (a snapshot or change) lists the paths of other fields of the section
     whose value on each night is added to the chart's hover, as its label and value, a field with `complement` as its
-    complement and every one in its own `format`; a night where it has none leaves its line out.
+    complement and every one in its own `format`; a night where it has none leaves its line out. `key` (a daily
+    count) reads the count as that one key of the object at `field`, a key that may hold a dot (`active.day` of
+    `events`): 0 where the object lacks it, None where the row has none. The default summary leaves it out too.
     """
 
     field: str
@@ -699,6 +701,7 @@ class Shown(NamedTuple):
     minus: str = ""
     band: str = ""
     tip: tuple[str, ...] = ()
+    key: str = ""
 
 
 def complement(value: Any) -> Any:
@@ -832,7 +835,7 @@ def section_lines(section: Section) -> list[dict[str, Any]]:
     reads: dict[str, Any] = {"from": section.file, **({"where": dict(section.where)} if section.where else {})}
     heading = {**reads, "field": "date", "text": "### " + _literal(section.title)}
     blank = {**reads, "field": "date", "text": "", "as_of": ""}
-    fields = [_summary_line(reads, field) for field in section.shown if not field.minus]
+    fields = [_summary_line(reads, field) for field in section.shown if not (field.minus or field.key)]
     return [blank, heading, dict(blank), *fields, *(dict(line) for line in section.lines)]
 
 
@@ -887,6 +890,8 @@ def check_shown(shown: Shown) -> None:
         raise ValueError(f"{shown.field}: bands: {bands_problem(shown.bands)}")
     if shown.bands != BANDS[0] and shown.kind != "breakdown":
         raise ValueError(f"{shown.field}: bands: only a breakdown has them")
+    if shown.key and shown.kind != "daily":
+        raise ValueError(f"{shown.field}: key: only a daily count takes it")
     _check_by(shown)
     _check_lines(shown)
     _check_chart(shown)

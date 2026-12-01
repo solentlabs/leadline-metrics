@@ -534,7 +534,8 @@ alone (`charted`), which total a stack caps (`into`), and which keys of
 a stack mean none of the others (`neutral`), which fields only the pages
 draw (`charts`), and which list to total and by what key (`by`), how a
 breakdown is drawn (`lines`) and whether it holds prereleases
-(`prereleases`), and which fields are lines of one chart (`chart`), so
+(`prereleases`), which fields are lines of one chart (`chart`), and
+which key of an object a daily count is (`key`), so
 the pages' rules hold no source's words. A total over a list counts each
 item at the greatest it has had, so an item that leaves the list never
 lowers it; the totals are breakdowns, banded as any breakdown of
@@ -678,7 +679,10 @@ adds up what each layout read of it. Every query of a read is required: one
 that fails, or an answer that can't be read, writes no day and a failure
 row for yesterday (a failure is recorded as a failure). Each run re-reads
 the last `refetch_days` days and rewrites them, a quiet day as a row of
-zeros, each changed good day recorded as a correction.
+zeros, each changed good day recorded as a correction. A field's chart
+caption (`label`) and the values of a total charted each on its own
+(`alone`) are config too; they shape only the charts, never a query or a
+row.
 
 **Rationale:** The rows land in a folder that may be synced or backed up,
 whose version history outlives any pruning, so only what is safe to keep

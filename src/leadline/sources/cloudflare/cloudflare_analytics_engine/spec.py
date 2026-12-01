@@ -50,13 +50,17 @@ class Dimension:
 
 @dataclass(frozen=True)
 class Field:
-    """A row field: a total by a dimension (`by`, summing `sums` if given), or a count where `column` is set."""
+    """A row field: a total by a dimension (`by`, summing `sums` if given), or a count where `column` is set. `label`
+    and `alone` shape only how trends charts it: its chart's caption, and the values of a total charted each on its
+    own as a daily count, with their captions."""
 
     key: str
     by: Dimension | None = None
     sums: str | None = None
     column: str | None = None
     where: tuple[Dimension, str] | None = None
+    label: str = ""
+    alone: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -96,16 +100,28 @@ LABEL = "App usage"  # what trends heads its sections with
 
 
 def summary(cfg: Any) -> list[config.Section]:
-    return [config.Section(NAME, entry["dataset"], file_name(entry), _shown(entry), LABEL) for entry in cfg]
+    sections = []
+    for entry in cfg:
+        shown, alone = _shown(entry)
+        sections.append(config.Section(NAME, entry["dataset"], file_name(entry), shown, LABEL, charts=alone))
+    return sections
 
 
-def _shown(entry: Any) -> list[config.Shown]:
-    """Each count its layouts give, as a daily total, and each total by a dimension, an object, as a breakdown."""
+def _shown(entry: Any) -> tuple[list[config.Shown], list[config.Shown]]:
+    """Each count its layouts give, as a daily total, and each total by a dimension, an object, as a breakdown, each
+    labeled by its `label` or its key; then, as trends' charts, each value of a total charted `alone`, a daily count.
+    The newest layout that has a key gives its label and its values alone."""
     fields = {field.key: field for layout in layouts(entry["layouts"]) for field in layout.fields}
-    return [
-        config.Shown(key, key, "daily") if field.by is None else config.Shown(key, key, "breakdown", half=True)
+    shown = [
+        config.Shown(key, field.label or key, "daily")
+        if field.by is None
+        else config.Shown(key, field.label or key, "breakdown", half=True)
         for key, field in fields.items()
     ]
+    alone = [
+        config.Shown(key, label, "daily", key=value) for key, field in fields.items() for value, label in field.alone
+    ]
+    return shown, alone
 
 
 def file_name(entry: Any) -> str:
@@ -240,21 +256,25 @@ def _field(at: str, spec: Any, dimensions: dict[str, Dimension]) -> Field:
         raise _InvalidError(f"{at}.key", f"must be a string, not one of the row's own keys: {', '.join(ROW_KEYS)}")
     if ("by" in spec) == ("count_nonempty" in spec):
         raise _InvalidError(at, KINDS)
+    label = spec.get("label", "")
+    if "label" in spec and not (isinstance(label, str) and label):
+        raise _InvalidError(f"{at}.label", "must be a non-empty string")
     if "by" in spec:
-        _known(at, spec, ("key", "by", "sum"))
+        _known(at, spec, ("key", "by", "sum", "label", "alone"))
         by = spec["by"]
         if not isinstance(by, str) or by not in dimensions:
             raise _InvalidError(f"{at}.by", "names no dimension of the layout")
         sums = spec.get("sum")
         if "sum" in spec and not (isinstance(sums, str) and MEASURE.fullmatch(sums)):
             raise _InvalidError(f"{at}.sum", "must be double1 to double20")
-        return Field(key, by=dimensions[by], sums=sums)
-    _known(at, spec, ("key", "count_nonempty", "where"))
+        alone = _alone(f"{at}.alone", spec.get("alone", {}), dimensions[by])
+        return Field(key, by=dimensions[by], sums=sums, label=label, alone=alone)
+    _known(at, spec, ("key", "count_nonempty", "where", "label"))
     column = spec["count_nonempty"]
     if not isinstance(column, str) or not READABLE.fullmatch(column):
         raise _InvalidError(f"{at}.count_nonempty", "must be index1 or blob1 to blob20")
     if "where" not in spec:
-        return Field(key, column=column)
+        return Field(key, column=column, label=label)
     where = spec["where"]
     dimension, value = next(iter(where.items())) if isinstance(where, dict) and len(where) == 1 else (None, None)
     if (
@@ -264,4 +284,13 @@ def _field(at: str, spec: Any, dimensions: dict[str, Dimension]) -> Field:
         or UNQUOTABLE.search(value)
     ):
         raise _InvalidError(f"{at}.where", "must name a dimension and one value it allows, without ' or \\")
-    return Field(key, column=column, where=(dimensions[dimension], value))
+    return Field(key, column=column, where=(dimensions[dimension], value), label=label)
+
+
+def _alone(at: str, spec: Any, by: Dimension) -> tuple[tuple[str, str], ...]:
+    """`{"<value>": "<label>"}`: values of the total's dimension, each charted on its own, captioned by its label."""
+    if not isinstance(spec, dict) or not all(
+        isinstance(label, str) and label and by.allows(value) for value, label in spec.items()
+    ):
+        raise _InvalidError(at, f"must map values of {by.name} to the non-empty labels of their charts")
+    return tuple(spec.items())

@@ -84,7 +84,8 @@ the field's less that one's in each row, null where either is missing or not a
 number; the default summary leaves such a field out); `band`, the path of a
 field of the same chart the area is shaded to; `tip`, a list of paths of other
 fields of the section the hover lists; `format`, the field's format spec, when
-set; then its
+set; `key`, for a `daily` field that is one key of the object at `field` (a
+key that may hold a dot, `active.day` of `events`); then its
 series. Each series has a value for each of the section's `dates`, in order
 (except a `since` field's, below).
 
@@ -97,7 +98,9 @@ series. Each series has a value for each of the section's `dates`, in order
 | `breakdown` | an object of counts (installs by version) | `versions`, `bands`, `keys`, `values`, `other`, `prerelease`, `betas`, `neutral` |
 
 - **`values`**: the row's value at `field`, as the row holds it, or with
-  `complement`, 100 less it; null where the row has none.
+  `complement`, 100 less it; null where the row has none. With `key`, the
+  count at that key of the row's object: 0 where the object lacks the key,
+  null where the row has no object.
 - **A list total** is a breakdown whose `field` runs through lists
   (`releases[].assets[].downloads`), which the summary names with a `by`, the
   key that names each item of the first list (`tag`). Each item is a key; its

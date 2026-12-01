@@ -73,8 +73,22 @@ def test_it_has_its_contract() -> None:
                 ],
             }
         ],
+        [
+            {
+                "dataset": "a",
+                "layouts": [
+                    {
+                        "dimensions": {"e": {"column": "blob1", "values": ["x"]}},
+                        "fields": [
+                            {"key": "k", "by": "e", "label": "K", "alone": {"x": "X"}},
+                            {"key": "c", "count_nonempty": "blob2", "label": "C"},
+                        ],
+                    }
+                ],
+            }
+        ],
     ],
-    ids=["the script's layout, then a newer one", "usage", "screens", "diagnostics", "the least"],
+    ids=["the script's layout, then a newer one", "usage", "screens", "diagnostics", "the least", "labels"],
 )
 def test_a_valid_config_has_no_problems(cfg: Any) -> None:
     assert cloudflare_analytics_engine.validate(cfg) == []
@@ -186,6 +200,21 @@ def test_a_dimension_named_as_a_column_or_a_query_alias_is_a_problem(name: str) 
         (field(key="k", by="f"), f"{AT}.fields[0].by: names no dimension of the layout"),
         (field(key="k", by="e", sum="blob2"), f"{AT}.fields[0].sum: must be double1 to double20"),
         (field(key="k", by="e", where={"e": "x"}), f"{AT}.fields[0]: unknown keys: where"),
+        (field(key="k", by="e", label=""), f"{AT}.fields[0].label: must be a non-empty string"),
+        (field(key="k", count_nonempty="blob2", label=5), f"{AT}.fields[0].label: must be a non-empty string"),
+        (
+            field(key="k", by="e", alone=["x"]),
+            f"{AT}.fields[0].alone: must map values of e to the non-empty labels of their charts",
+        ),
+        (
+            field(key="k", by="e", alone={"y": "Y"}),
+            f"{AT}.fields[0].alone: must map values of e to the non-empty labels of their charts",
+        ),
+        (
+            field(key="k", by="e", alone={"x": ""}),
+            f"{AT}.fields[0].alone: must map values of e to the non-empty labels of their charts",
+        ),
+        (field(key="k", count_nonempty="blob2", alone={"x": "X"}), f"{AT}.fields[0]: unknown keys: alone"),
         (field(key="k", count_nonempty="double1"), f"{AT}.fields[0].count_nonempty: must be index1 or blob1 to blob20"),
         (
             field(key="k", count_nonempty="blob2", where={"e": "y"}),
@@ -662,3 +691,53 @@ def test_its_summary_charts_a_total_by_a_dimension_as_a_breakdown() -> None:
         if field.by is not None
     }
     assert all(shown.half for shown in section.shown if shown.kind == "breakdown")
+
+
+LABELED = {"column": "index1", "values": ["refresh.ok", "active.day"]}
+
+
+@pytest.mark.parametrize(
+    ("fields", "shown", "charts"),
+    [
+        (
+            [{"key": "events", "by": "event"}, {"key": "shared", "count_nonempty": "blob2"}],
+            [("events", "events", "breakdown", ""), ("shared", "shared", "daily", "")],
+            [],
+        ),
+        (
+            [
+                {"key": "events", "by": "event", "label": "Events", "alone": {"active.day": "Active per day"}},
+                {"key": "shared", "count_nonempty": "blob2", "label": "Active sharing"},
+            ],
+            [("events", "Events", "breakdown", ""), ("shared", "Active sharing", "daily", "")],
+            [("events", "Active per day", "daily", "active.day")],
+        ),
+    ],
+    ids=["labeled by key", "labeled by the config, a value alone"],
+)
+def test_a_fields_label_is_its_key_unless_given_and_each_value_alone_is_a_daily_chart_of_its_own(
+    fields: list[dict[str, Any]], shown: list[tuple[str, str, str, str]], charts: list[tuple[str, str, str, str]]
+) -> None:
+    entry = [{"dataset": "a", "layouts": [{"dimensions": {"event": LABELED}, "private": [], "fields": fields}]}]
+    assert cloudflare_analytics_engine.validate(entry) == []
+
+    [section] = cloudflare_analytics_engine.summary(entry)
+
+    def read(field: Any) -> tuple[str, str, str, str]:
+        return field.field, field.label, field.kind, field.key
+
+    assert [read(f) for f in section.shown] == shown
+    assert [read(f) for f in section.charts] == charts
+
+
+def test_the_newest_layout_gives_a_fields_label() -> None:
+    old = {
+        "until": "2026-09-25T12:00:00Z",
+        "dimensions": {"event": LABELED},
+        "fields": [{"key": "events", "by": "event"}],
+    }
+    new = {"dimensions": {"event": LABELED}, "fields": [{"key": "events", "by": "event", "label": "Events"}]}
+
+    [section] = cloudflare_analytics_engine.summary([{"dataset": "a", "layouts": [old, new]}])
+
+    assert [f.label for f in section.shown] == ["Events"]

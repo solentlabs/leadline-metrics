@@ -3,6 +3,15 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [SemVer](https://semver.org/).
 
+## 0.9.9 - 2026-12-01
+
+- `cloudflare_analytics_engine` fields take two optional keys that shape
+  only the trends charts: `label`, the chart's caption instead of the row
+  key, and on a total by a dimension, `alone`, values of that dimension each
+  charted on their own as a daily count, captioned by the given text, while
+  the breakdown keeps them. A small count no longer reads flat beside a
+  large one in the same breakdown. Rows and queries are unchanged.
+
 ## 0.9.8 - 2026-11-30
 
 - `github_contributor_locations` with `comments` set also reads a

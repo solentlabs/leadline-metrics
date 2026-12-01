@@ -365,7 +365,18 @@ def _field(rows: Sequence[store.Row], shown: Shown) -> dict[str, Any]:
             **field,
             "values": [_less(store.value(row, shown.field), store.value(row, shown.minus)) for row in rows],
         }
+    if shown.key:
+        return {
+            **field,
+            "key": shown.key,
+            "values": [_at_key(store.value(row, shown.field), shown.key) for row in rows],
+        }
     return {**field, "values": [store.value(row, shown.field) for row in rows]}
+
+
+def _at_key(counts: Any, key: str) -> Any:
+    """The count at `key` of an object of counts (`Shown.key`): 0 where the object lacks it, None where it is none."""
+    return counts.get(key, 0) if isinstance(counts, dict) else None
 
 
 def _less(whole: Any, part: Any) -> Any:

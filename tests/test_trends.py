@@ -396,6 +396,31 @@ def test_a_field_in_a_chart_names_it_and_one_alone_does_not(tmp_path: Path) -> N
     assert [field.get("chart") for field in section["fields"]] == ["Hours", "Hours", None]
 
 
+def test_a_field_with_a_key_is_the_daily_count_at_that_key_of_its_object_even_one_holding_a_dot(
+    tmp_path: Path,
+) -> None:
+    rows: list[dict[str, Any]] = [
+        {"date": "2026-09-22"},
+        {"date": "2026-09-23", "events": {"refresh.ok": 30}},
+        {"date": "2026-09-24", "events": {"refresh.ok": 40, "active.day": 3}},
+    ]
+    seed(tmp_path, "a.jsonl", rows)
+    shown = Shown("events", "Active", "daily", key="active.day")
+
+    (section,) = built(tmp_path, Section("s", None, "a.jsonl", [], "L", charts=[shown]))["sections"]
+
+    assert section["fields"] == [
+        {"field": "events", "label": "Active", "kind": "daily", "key": "active.day", "values": [None, 0, 3]}
+    ]
+
+
+def test_the_default_summary_leaves_out_a_field_with_a_key() -> None:
+    plain = Section("s", None, "a.jsonl", [Shown("n", "N")], "L")
+    keyed = plain._replace(shown=[Shown("n", "N"), Shown("events", "Active", "daily", key="active.day")])
+
+    assert section_lines(keyed) == section_lines(plain)
+
+
 def test_a_complement_field_holds_100_less_each_value_and_says_so(tmp_path: Path) -> None:
     seed(tmp_path, "a.jsonl", [{"date": "2026-09-23", "p": 99.9}, {"date": "2026-09-24", "rank": 3}])
 
@@ -672,6 +697,7 @@ def test_a_field_not_charted_alone_says_so_and_a_field_into_a_breakdown_names_it
         ([Shown("b", "B", "breakdown", chart="C")], "b: chart: only a snapshot or change takes it"),
         ([Shown("n", "N", charted=False, chart="C")], "n: chart: not with charted=False"),
         ([Shown("n", "N", into="b", chart="C"), Shown("b", "B", "breakdown")], "n: chart: not with into"),
+        ([Shown("n", "N", key="k")], "n: key: only a daily count takes it"),
     ],
     ids=[
         "no such field",
@@ -695,6 +721,7 @@ def test_a_field_not_charted_alone_says_so_and_a_field_into_a_breakdown_names_it
         "a chart of a stack",
         "a chart off the page",
         "a chart into a stack",
+        "a key on a snapshot",
     ],
 )
 def test_a_field_that_cannot_be_charted_so_is_a_bug(tmp_path: Path, shown: list[Shown], bug: str) -> None:

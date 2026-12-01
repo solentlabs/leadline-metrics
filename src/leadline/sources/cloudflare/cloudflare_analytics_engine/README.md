@@ -53,7 +53,15 @@ Each layout has:
     "count_nonempty": "blob2", "where": {"event": "active.day"}}`).
 
   A key is the same kind in every layout. Trends charts each count as a daily
-  total and each total by a dimension as a breakdown, half width.
+  total and each total by a dimension as a breakdown, half width, captioned
+  by its key. Optionally, and for the charts alone (no query or row
+  changes):
+  - `label`: the chart's caption instead of the key;
+  - `alone` (a total only): values of its dimension, each with a caption,
+    charted on their own as a daily count, beside the breakdown that keeps
+    them (`"alone": {"active.day": "Active per day"}`).
+
+  The newest layout that has a key gives its `label` and `alone`.
 
 **Privacy rules**, kept by the code whatever the config (ADR: Analytics
 Engine datasets are read as totals, one dimension at a time):
