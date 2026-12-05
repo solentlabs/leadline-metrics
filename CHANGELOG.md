@@ -3,6 +3,14 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [SemVer](https://semver.org/).
 
+## 0.9.10 - 2026-12-05
+
+- Reports take a `version_downloads` aggregate: each version installed or
+  released beside its zip downloads, newest first, with older prereleases
+  added up by base version and channel as the `versions` aggregate does,
+  and the totals. A block's lines can show it as a Markdown table. Rows are
+  unchanged.
+
 ## 0.9.9 - 2026-12-01
 
 - `cloudflare_analytics_engine` fields take two optional keys that shape
