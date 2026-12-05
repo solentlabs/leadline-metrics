@@ -263,6 +263,29 @@ The items aggregates:
    "parts": [{"text": "- Earlier: {items}"}, {"text": "older {rest}", "when": [["rest", ">", 0]]}]}
   ```
 
+- **`version_downloads`**, of an object of counts by version, with
+  `releases`, a `github_releases` file: each version installed or released
+  beside its downloads, newest first. A release's version is its tag
+  without a leading `v`; drafts are left out. Versions are grouped as a
+  [table's `versions`](#tables) groups them, so the downloads of the older
+  prereleases are added up with their installs. Nothing shows without a
+  good row in `releases`.
+  - Item fields: `version` (or its group, `1.3.0-beta`), `count` (its
+    installs) and `downloads`, each 0 for none. Default item `{version}:
+    {count} installs, {downloads} downloads`, a line each.
+  - Fields: `total` and `downloads`, of the items matched.
+
+  A table, a line each, and its total:
+
+  ```json
+  {"text": "| Version | Installs | Zip downloads |"}, {"text": "|---|---|---|"},
+  {"from": "installs.jsonl", "field": "versions", "aggregate": "version_downloads",
+   "releases": "releases.jsonl", "item": "| {version} | {count} | {downloads} |"},
+  {"from": "installs.jsonl", "field": "versions", "aggregate": "version_downloads",
+   "releases": "releases.jsonl", "item": "{version}", "join": "",
+   "text": "| **Total** | {total} | {downloads} |"}
+  ```
+
 ## The critical block
 
 The run's critical list at the top of SUMMARY.md (ADR: critical sources

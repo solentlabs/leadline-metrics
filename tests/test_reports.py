@@ -884,6 +884,76 @@ def test_release_downloads_take_an_item_template_and_a_join(tmp_path: Path) -> N
     assert rendered(tmp_path, line) == ["- Zip: 1.1.0 415, 1.0.0 9"]
 
 
+INSTALLED = [
+    {"date": "2026-09-24", "versions": {"1.0.0": 5, "1.1.0": 9, "1.1.0-beta.1": 1, "1.1.0-beta.2": 1, "1.2.0b2": 2}}
+]
+SHIPPED = [
+    {
+        "date": "2026-09-24",
+        "releases": [
+            release("v2.0.0", None, [], draft=True),
+            release("v1.2.0b3", "2026-09-23T08:00:00Z", [3], prerelease=True),
+            release("v1.2.0b2", "2026-09-22T08:00:00Z", [4], prerelease=True),
+            release("v1.2.0b1", "2026-09-21T08:00:00Z", [1], prerelease=True),
+            release("v1.1.0", "2026-09-10T08:00:00Z", [400, 55]),
+            release("v1.1.0-beta.2", "2026-09-05T08:00:00Z", [7], prerelease=True),
+            release("v1.1.0-beta.1", "2026-09-01T08:00:00Z", [6], prerelease=True),
+            release("v1.0.0", "2026-08-01T08:00:00Z", [309]),
+            release("v0.9.0", "2026-07-01T08:00:00Z", [20]),
+        ],
+    }
+]
+
+
+def version_downloads_line(**line: Any) -> dict[str, Any]:
+    return {
+        "from": "installs.jsonl",
+        "field": "versions",
+        "aggregate": "version_downloads",
+        "releases": "r.jsonl",
+        **line,
+    }
+
+
+def test_version_downloads_are_each_versions_installs_and_downloads_newest_first(tmp_path: Path) -> None:
+    """Every installed or released version (a draft isn't released), its tag without the `v`; older prereleases
+    added up by base version and channel as the versions aggregate does, downloads and all."""
+    seed(tmp_path / "out", "installs.jsonl", INSTALLED)
+    seed(tmp_path / "out", "r.jsonl", SHIPPED)
+
+    assert rendered(tmp_path, version_downloads_line(item="| {version} | {count} | {downloads} |")) == [
+        "| 1.2.0b3 | 0 | 3 |",
+        "| 1.2.0b | 2 | 5 |",
+        "| 1.1.0 | 9 | 455 |",
+        "| 1.1.0-beta | 2 | 13 |",
+        "| 1.0.0 | 5 | 309 |",
+        "| 0.9.0 | 0 | 20 |",
+    ]
+    assert rendered(tmp_path, version_downloads_line()) == [
+        "1.2.0b3: 0 installs, 3 downloads",
+        "1.2.0b: 2 installs, 5 downloads",
+        "1.1.0: 9 installs, 455 downloads",
+        "1.1.0-beta: 2 installs, 13 downloads",
+        "1.0.0: 5 installs, 309 downloads",
+        "0.9.0: 0 installs, 20 downloads",
+    ], "the default item"
+
+
+def test_version_downloads_total_every_install_and_download(tmp_path: Path) -> None:
+    seed(tmp_path / "out", "installs.jsonl", INSTALLED)
+    seed(tmp_path / "out", "r.jsonl", SHIPPED)
+    line = version_downloads_line(item="{version}", join="", text="| Total | {total} | {downloads} |")
+
+    assert rendered(tmp_path, line) == ["| Total | 18 | 805 |"]
+
+
+def test_version_downloads_show_nothing_without_a_good_releases_row(tmp_path: Path) -> None:
+    seed(tmp_path / "out", "installs.jsonl", INSTALLED)
+    seed(tmp_path / "out", "r.jsonl", [{"date": "2026-09-24", "status": "failed", "error": "HTTP 503"}])
+
+    assert rendered(tmp_path, version_downloads_line()) == []
+
+
 # ---- Tables --------------------------------------------------------------------------------------
 
 
@@ -1092,7 +1162,8 @@ PROBLEMS = {
     "bad_series": ([entry(lines=[{**LINE, "series": 0}])], "[0].lines[0].series: must be a whole number, 1 or more"),
     "bad_aggregate": (
         [entry(lines=[{**LINE, "aggregate": "average"}])],
-        "[0].lines[0].aggregate: must be one of peak, sum, versions, items, latest_release, release_downloads, counts",
+        "[0].lines[0].aggregate: must be one of peak, sum, versions, items, latest_release, release_downloads, counts,"
+        " version_downloads",
     ),
     "stray_days": ([entry(lines=[{**LINE, "days": 2}])], "[0].lines[0].days: only counts takes it"),
     "bad_days": (
@@ -1103,12 +1174,12 @@ PROBLEMS = {
     "items_item": ([entry(lines=[{**LINE, "aggregate": "items"}])], "[0].lines[0].item: items needs it"),
     "stray_item": (
         [entry(lines=[{**LINE, "item": "{x}"}])],
-        "[0].lines[0].item: only items, release_downloads, versions and counts take it",
+        "[0].lines[0].item: only items, release_downloads, versions, counts and version_downloads take it",
     ),
     "stray_sort": ([entry(lines=[{**LINE, "sort": "x"}])], "[0].lines[0].sort: only items takes it"),
     "stray_count": (
         [entry(lines=[{**LINE, "count": 2}])],
-        "[0].lines[0].count: only sum, items, release_downloads, versions and counts take it",
+        "[0].lines[0].count: only sum, items, release_downloads, versions, counts and version_downloads take it",
     ),
     "downloads_compare": (
         [entry(lines=[{**LINE, "aggregate": "release_downloads"}])],
@@ -1199,7 +1270,7 @@ PROBLEMS = {
     ),
     "stray_match": (
         [entry(lines=[{**LINE, "match": {"a": "x"}}])],
-        "[0].lines[0].match: only items, release_downloads, versions and counts take it",
+        "[0].lines[0].match: only items, release_downloads, versions, counts and version_downloads take it",
     ),
     "stray_pick": ([entry(lines=[{**LINE, "pick": "releases"}])], "[0].lines[0].pick: only versions takes it"),
     "bad_pick": (
@@ -1219,6 +1290,22 @@ PROBLEMS = {
         "[0].lines[0].trail: must be a whole number, 1 or more",
     ),
     "stray_tag": ([entry(lines=[{**LINE, "tag": "v{a}"}])], "[0].lines[0].tag: only latest_release takes it"),
+    "stray_releases": (
+        [entry(lines=[{**LINE, "releases": "r.jsonl"}])],
+        "[0].lines[0].releases: only version_downloads takes it",
+    ),
+    "version_downloads_releases": (
+        [entry(lines=[{**LINE, "aggregate": "version_downloads"}])],
+        "[0].lines[0].releases: version_downloads needs it",
+    ),
+    "bad_releases": (
+        [entry(lines=[{**LINE, "aggregate": "version_downloads", "releases": "../r.jsonl"}])],
+        "[0].lines[0].releases: must be a plain *.jsonl name",
+    ),
+    "nested_version_downloads_join": (
+        [entry(lines=[{"parts": [{**LINE, "aggregate": "version_downloads", "releases": "r.jsonl"}]}])],
+        "[0].lines[0].parts[0].join: version_downloads needs it inside another piece",
+    ),
     "nested_items_join": (
         [entry(lines=[{"parts": [{**LINE, "aggregate": "items", "item": "{a}"}]}])],
         "[0].lines[0].parts[0].join: items needs it inside another piece",
@@ -1270,6 +1357,7 @@ def test_a_valid_config_has_no_problems() -> None:
         {**LINE, "aggregate": "items", "item": "{a}", "sort": "b", "count": 2},
         {**LINE, "aggregate": "counts", "item": "{key}", "skip": 1, "count": 2, "match": {"key": "^a"}},
         {**LINE, "aggregate": "release_downloads", "compare": "7d", "count": 3, "item": "{tag}", "join": ", "},
+        {**LINE, "aggregate": "version_downloads", "releases": "r.jsonl", "item": "{version}", "count": 5},
         {"text": "static"},
         {
             "text": "- {parts}",

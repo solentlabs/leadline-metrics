@@ -23,7 +23,7 @@ import typing
 from collections import ChainMap
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, NamedTuple, Sequence, Tuple
 
 from leadline import store
 from leadline.config import (
@@ -46,8 +46,23 @@ SOURCE = "reports"  # what a failed block is recorded critical as
 PLACES = ("top", "bottom")
 GROUPS = ("day", "week")
 TABLE_AGGREGATES = ("last", "change", "range", "versions")
-LINE_AGGREGATES = ("peak", "sum", "versions", "items", "latest_release", "release_downloads", "counts")
-ITEM_AGGREGATES = ("items", "release_downloads", "versions", "counts")  # those that give items (versions with a pick)
+LINE_AGGREGATES = (
+    "peak",
+    "sum",
+    "versions",
+    "items",
+    "latest_release",
+    "release_downloads",
+    "counts",
+    "version_downloads",
+)
+ITEM_AGGREGATES = (
+    "items",
+    "release_downloads",
+    "versions",
+    "counts",
+    "version_downloads",
+)  # those that give items (versions with a pick)
 PICKS = ("releases", "newest_prereleases", "older_prereleases")
 OPS: dict[str, Callable[[Any, Any], bool]] = {
     "<": operator.lt,
@@ -92,6 +107,7 @@ _DATA = {
     "pick",
     "trail",
     "tag",
+    "releases",
     "as_of",
     "complement",
 }  # what a piece that reads a file may say about it
@@ -107,11 +123,16 @@ _ONLY = {
     "pick": ("versions",),
     "trail": ("versions",),
     "tag": ("latest_release",),
+    "releases": ("version_downloads",),
 }
-_NEEDS = {"sum": ("count",), "items": ("item",), "release_downloads": ("compare",)}
+_NEEDS = {"sum": ("count",), "items": ("item",), "release_downloads": ("compare",), "version_downloads": ("releases",)}
 _PICKED = ("item", "count", "match", "skip", "trail")  # what versions takes only with a pick
 # The item template and join of an aggregate that has them; no join is a line an item.
-_ITEM = {"release_downloads": "{tag} +{gain}", "counts": "{key} {count}"}
+_ITEM = {
+    "release_downloads": "{tag} +{gain}",
+    "counts": "{key} {count}",
+    "version_downloads": "{version}: {count} installs, {downloads} downloads",
+}
 _JOIN = {"release_downloads": " · ", "counts": " · "}
 
 
@@ -380,7 +401,9 @@ def _complement_problems(piece: Mapping[str, Any]) -> list[str]:
 
 def _gives_items(piece: Mapping[str, Any]) -> bool:
     aggregate = piece.get("aggregate")
-    return aggregate in ("items", "release_downloads", "counts") or (aggregate == "versions" and "pick" in piece)
+    return aggregate in ("items", "release_downloads", "counts", "version_downloads") or (
+        aggregate == "versions" and "pick" in piece
+    )
 
 
 def _option_problems(piece: Mapping[str, Any], aggregate: Any) -> list[str]:
@@ -419,6 +442,8 @@ def _option_value_problems(key: str, value: Any) -> list[str]:
         return [] if value in PICKS else [f": must be one of {', '.join(PICKS)}"]
     if key == "tag":
         return [] if _template_ok(value) else [": must be a template of named fields"]
+    if key == "releases":
+        return [] if plain_jsonl(value) else [": must be a plain *.jsonl name"]
     return [] if _text(value) else [": must be a non-empty string"]  # sort
 
 
@@ -664,7 +689,7 @@ def _render(folder: Folder, piece: Mapping[str, Any], outer: Fields, style: _Sty
     fields, items, as_of = outer, None, ""
     if "from" in piece:
         rows = folder.rows(piece["from"], piece.get("where"))
-        found = _KINDS[_kind(piece)](rows.good, piece, outer, style) if rows.good else None
+        found = _KINDS[_kind(piece)](folder, rows.good, piece, outer, style) if rows.good else None
         if found is None:
             return []
         latest = rows.good[-1]
@@ -768,11 +793,13 @@ def _holds(conditions: Sequence[Sequence[Any]], fields: Fields) -> bool:
 
 
 # ---- Kinds ---------------------------------------------------------------------------------------
-# Each takes a file's good rows (oldest first, at least one), the piece, the fields of the pieces it is in
-# and its style, and gives its fields, `text` among them where it has one; None when it has nothing to show.
+# Each takes the folder, a file's good rows (oldest first, at least one), the piece, the fields of the pieces it
+# is in and its style, and gives its fields, `text` among them where it has one; None when it has nothing to show.
 
 
-def _value_kind(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style) -> _Found | None:
+def _value_kind(
+    _folder: Folder, rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style
+) -> _Found | None:
     """The newest value, and with `compare` the value then and the change since; with `complement`, each 100 less
     the field's."""
     value, spec = _read(rows[-1], piece), piece.get("format", "")
@@ -794,7 +821,7 @@ def _read(row: Row, piece: Mapping[str, Any]) -> Any:
     return complement(value) if piece.get("complement") else value
 
 
-def _series(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style) -> _Found:
+def _series(_folder: Folder, rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style) -> _Found:
     """The newest `series` values, oldest first; with `every`, one each `every` days back from the newest."""
     count, every = piece["series"], piece.get("every")
     if every is None:
@@ -807,7 +834,9 @@ def _series(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _styl
     return _Found({"values": values, "count": len(shown), "text": values})
 
 
-def _peak(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style) -> _Found | None:
+def _peak(
+    _folder: Folder, rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style
+) -> _Found | None:
     """The highest value, the first day it was reached, and that day's age at the newest row."""
     values = [(value, row["date"]) for row in rows for value in [store.value(row, piece["field"])] if value is not None]
     if not values:
@@ -818,7 +847,9 @@ def _peak(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style:
     return _Found({"value": top, "date": day, "age": age, "text": f"{_shown(top, piece.get('format', ''))} on {day}"})
 
 
-def _sum(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style) -> _Found | None:
+def _sum(
+    _folder: Folder, rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style
+) -> _Found | None:
     """The total of the newest `count` rows, through the newest row's date; where the `count` rows before them are
     all there, their total, `prior`, and the change since, `change`."""
     count, spec = piece["count"], piece.get("format", "")
@@ -837,7 +868,9 @@ def _sum(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: 
     return _Found(fields)
 
 
-def _versions(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style) -> _Found | None:
+def _versions(
+    _folder: Folder, rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style
+) -> _Found | None:
     """The version breakdown; with `pick`, those versions as items, newest first."""
     versions = store.value(rows[-1], piece["field"])
     if versions is None:
@@ -898,7 +931,7 @@ def _selected(items: Sequence[Row], piece: Mapping[str, Any]) -> tuple[list[Row]
     return matched, after[:count], after[count:] if count is not None else []
 
 
-def _items(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style) -> _Found:
+def _items(_folder: Folder, rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style) -> _Found:
     """The objects in a list in the newest row, as items."""
     listed = [item for item in store.value(rows[-1], piece["field"]) or [] if isinstance(item, dict)]
     matched, shown, _ = _selected(listed, piece)
@@ -913,7 +946,9 @@ def _downloads(release: Mapping[str, Any]) -> int:
     return sum(asset.get("downloads") or 0 for asset in release.get("assets") or [])
 
 
-def _latest_release(rows: Sequence[Row], piece: Mapping[str, Any], outer: Fields, style: _Style) -> _Found | None:
+def _latest_release(
+    _folder: Folder, rows: Sequence[Row], piece: Mapping[str, Any], outer: Fields, style: _Style
+) -> _Found | None:
     """The newest published release that is neither a draft nor a prerelease, or with `tag` (a template of the
     enclosing pieces' fields) the first release whose tag, as a template shows it, is that: its tag, downloads,
     and the day it was published and that day's age at the row."""
@@ -936,7 +971,9 @@ def _latest_release(rows: Sequence[Row], piece: Mapping[str, Any], outer: Fields
     return _Found(fields)
 
 
-def _release_downloads(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style) -> _Found | None:
+def _release_downloads(
+    _folder: Folder, rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style
+) -> _Found | None:
     """Each release's downloads gained since the row `compare` back, the most first, as items; only those that
     gained."""
     then = _then(rows, piece["compare"])
@@ -952,7 +989,9 @@ def _release_downloads(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fi
     return _Found({"found": len(matched)}, shown)
 
 
-def _counts(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style) -> _Found | None:
+def _counts(
+    _folder: Folder, rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style
+) -> _Found | None:
     """An object of counts in the newest row (`{"os": 40}`), as items, the largest first: each its `key`, `count`
     and `share` (its percent of all the counts, rounded); `total`, of those matched, and `rest`, of those past
     `count`; `all`, of every count, matched or not. With `days`, the objects of the rows in that many days to the
@@ -983,7 +1022,41 @@ def _counts(rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _styl
     return _Found({"found": len(matched), "total": total, "rest": rest_total, "all": everything}, shown)
 
 
-_KINDS: dict[str, Callable[[Sequence[Row], Mapping[str, Any], Fields, _Style], _Found | None]] = {
+def _version_downloads(
+    folder: Folder, rows: Sequence[Row], piece: Mapping[str, Any], _outer: Fields, _style: _Style
+) -> _Found | None:
+    """Each version installed (the counts by version in the newest row) or released (in the newest good row of the
+    `releases` file, its tag without a leading `v`; not a draft), grouped as `format_versions` groups them, newest
+    first, as items: its `version`, `count` of installs and `downloads`, 0 for none; `total` and `downloads`, of
+    those matched. None without a good `releases` row."""
+    versions = store.value(rows[-1], piece["field"])
+    shipped = folder.rows(piece["releases"]).good
+    if not isinstance(versions, dict) or not shipped:
+        return None
+    downloads: dict[str, int] = {}
+    for release in store.value(shipped[-1], "releases") or []:
+        if not release.get("draft"):
+            version = release["tag"].lstrip("v")
+            downloads[version] = downloads.get(version, 0) + _downloads(release)
+    groups = sorted(_version_groups({*versions, *downloads}), key=lambda g: max(map(version_key, g[1])), reverse=True)
+    items = [
+        {
+            "version": label,
+            "count": sum(versions.get(version) or 0 for version in members),
+            "downloads": sum(downloads.get(version, 0) for version in members),
+        }
+        for label, members in groups
+    ]
+    matched, shown, _ = _selected(items, piece)
+    fields = {
+        "found": len(matched),
+        "total": sum(item["count"] for item in matched),
+        "downloads": sum(item["downloads"] for item in matched),
+    }
+    return _Found(fields, shown)
+
+
+_KINDS: dict[str, Callable[[Folder, Sequence[Row], Mapping[str, Any], Fields, _Style], _Found | None]] = {
     "value": _value_kind,
     "series": _series,
     "peak": _peak,
@@ -993,6 +1066,7 @@ _KINDS: dict[str, Callable[[Sequence[Row], Mapping[str, Any], Fields, _Style], _
     "latest_release": _latest_release,
     "release_downloads": _release_downloads,
     "counts": _counts,
+    "version_downloads": _version_downloads,
 }
 
 
@@ -1105,19 +1179,22 @@ def _aggregate_text(fields: Row, aggregate: str, spec: str) -> str:
 
 
 def format_versions(versions: Mapping[str, int]) -> str:
-    """The counts by version, oldest first: each release; the newest prerelease; each older prerelease added
-    into its base version and channel (`1.2.0-beta`), or shown as itself when alone. The counts add up to
-    the total.
-    """
-    pre = {version: n for version, n in versions.items() if prerelease(version)}
+    """The counts by version, oldest first, grouped as `_version_groups` groups them. The counts add up to the
+    total."""
+    entries = [(label, sum(versions[version] for version in members)) for label, members in _version_groups(versions)]
+    return " ".join(f"**v{version}:** {n}" for version, n in sorted(entries, key=lambda e: version_key(e[0])))
+
+
+def _version_groups(versions: Iterable[str]) -> list[tuple[str, list[str]]]:
+    """Versions grouped for a report, each a label and its versions: each release; the newest prerelease; each older
+    prerelease with the others of its base version and channel (`1.2.0-beta`), or as itself when alone."""
+    pre = [version for version in versions if prerelease(version)]
     newest = max(pre, key=version_key) if pre else None
-    entries = [(version, n) for version, n in versions.items() if version not in pre or version == newest]
-    buckets: dict[str, list[tuple[str, int]]] = {}
-    for version, n in pre.items():
+    groups = [(version, [version]) for version in versions if version not in pre or version == newest]
+    buckets: dict[str, list[str]] = {}
+    for version in pre:
         if version != newest:
             base, sep, tag = split_version(version)
             channel = tag.split(".", 1)[0] if sep else tag.rstrip("0123456789")  # beta, of beta.2; b, of b2
-            buckets.setdefault(f"{base}{sep}{channel}", []).append((version, n))
-    for label, members in buckets.items():
-        entries.append(members[0] if len(members) == 1 else (label, sum(n for _, n in members)))
-    return " ".join(f"**v{version}:** {n}" for version, n in sorted(entries, key=lambda e: version_key(e[0])))
+            buckets.setdefault(f"{base}{sep}{channel}", []).append(version)
+    return groups + [(label if len(members) > 1 else members[0], members) for label, members in buckets.items()]
