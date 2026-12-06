@@ -44,6 +44,13 @@ make pyz     # dist/leadline.pyz: leadline as one file, for a host with Python 3
   npx -y markdownlint-cli2@0.23.3 <changed Markdown files>
   ```
 
+- Write in US English (color, behavior) everywhere: docs, changelog,
+  comments, commit messages. A cspell hit on a British spelling is fixed,
+  not added to the dictionary.
+- Keep code, tests, ADRs and docs generic: no app, project or personal
+  names. A need tied to one user's project gets a generic mechanism or a
+  config setting.
+
 ## CI and releases
 
 - CI runs `make check`, then the tests on Linux with Python 3.8 through
