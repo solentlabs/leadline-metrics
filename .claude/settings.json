@@ -8,7 +8,11 @@
     ],
     "deny": [
       "WebFetch(domain:pypistats.org)",
-      "Bash(*pypistats.org*)"
+      "Bash(*pypistats.org*)",
+      "Bash(git push*--tags*)",
+      "Bash(git push*--follow-tags*)",
+      "Bash(git push*refs/tags/*)",
+      "Bash(git push* v*)"
     ]
   }
 }
