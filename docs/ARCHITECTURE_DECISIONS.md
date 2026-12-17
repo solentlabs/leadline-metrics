@@ -49,8 +49,9 @@ runs moves past 3.8.
 ## macOS is tested on request
 
 **Decision:** CI tests on Linux and Windows on every push and pull request.
-macOS runs only when CI is run by hand (`workflow_dispatch`, the
-`test-macos` job).
+macOS (the `test-macos` job) runs when CI is run by hand
+(`workflow_dispatch`) and, always, in the gate `release.yml` runs before
+publishing to PyPI.
 
 **Rationale:** GitHub's macOS runners are often unavailable. A job that
 gets none is cancelled after about 15 minutes with no step run, and CI
@@ -59,8 +60,11 @@ own runners, and nothing in the repo can prevent it. Marking the job
 allowed to fail would hide a real macOS failure, and rerunning it after a
 failure still fails the run first. The code uses no platform-specific calls,
 and macOS is a Unix as Linux is, so Linux covers most of what it would
-catch. macOS is tested when a change touches something platform-specific (paths, time
-zones, processes) or before publishing.
+catch. Run it by hand when a change touches something platform-specific
+(paths, time zones, processes). A release can't skip it: if no macOS
+runner turns up, the release fails before publishing anything and is
+rerun. That is the one place a GitHub shortage is worth a failed run, as
+publishing is rare and never urgent.
 
 ## Credentials come only from the environment
 
