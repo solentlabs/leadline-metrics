@@ -1030,8 +1030,8 @@ def _version_downloads(
     """Each version installed (the counts by version in the newest row) or released (in the newest good row of the
     `releases` file, its tag without a leading `v`; not a draft), grouped as `format_versions` groups them, newest
     first, as items: its `version`, `count` of installs and `downloads`, 0 for none; its `peak`, the most installs
-    in any row, `peak_date`, the first day of it (none for 0), and `ratio`, the peak over the downloads (none for no
-    downloads); `total` and `downloads`, of those matched. None without a good `releases` row."""
+    in any row, `peak_date`, the first day of it (none for 0), and `per_install`, the downloads over the peak (none
+    for 0); `total` and `downloads`, of those matched. None without a good `releases` row."""
     versions = store.value(rows[-1], piece["field"])
     shipped = folder.rows(piece["releases"]).good
     if not isinstance(versions, dict) or not shipped:
@@ -1054,7 +1054,7 @@ def _version_downloads(
                 "downloads": shipped_downloads,
                 "peak": peak,
                 "peak_date": peak_date,
-                "ratio": peak / shipped_downloads if shipped_downloads else None,
+                "per_install": shipped_downloads / peak if peak else None,
             }
         )
     matched, shown, _ = _selected(items, piece)

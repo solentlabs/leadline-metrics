@@ -3,6 +3,14 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [SemVer](https://semver.org/).
 
+## 0.9.11 - 2026-12-17
+
+- `version_downloads` items give each version's `peak`, its most installs
+  in any row, `peak_date`, the first day of it, and `per_install`, its
+  downloads over the peak. A report condition (`when`) takes `~`, a
+  regular expression matched against the value as text, so a cell can show
+  for only the versions a pattern names. Rows are unchanged.
+
 ## 0.9.10 - 2026-12-05
 
 - Reports take a `version_downloads` aggregate: each version installed or

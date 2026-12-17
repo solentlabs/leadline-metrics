@@ -951,9 +951,9 @@ def test_version_downloads_total_every_install_and_download(tmp_path: Path) -> N
     assert rendered(tmp_path, line) == ["| Total | 18 | 805 |"]
 
 
-def test_version_downloads_give_each_versions_peak_its_first_day_and_its_ratio_to_downloads(tmp_path: Path) -> None:
+def test_version_downloads_give_each_versions_peak_its_first_day_and_downloads_per_install(tmp_path: Path) -> None:
     """A version's peak is its highest count in any row, a group's the highest of its counts added up in a row;
-    the ratio is the peak over the downloads, none without downloads."""
+    downloads per install are the downloads over the peak, none for a peak of 0."""
     history: list[dict[str, Any]] = [
         {"date": "2026-09-20", "versions": {"1.0.0": 8, "1.1.0-beta.1": 3}},
         {"date": "2026-09-21"},
@@ -962,16 +962,16 @@ def test_version_downloads_give_each_versions_peak_its_first_day_and_its_ratio_t
     ]
     seed(tmp_path / "out", "installs.jsonl", history)
     seed(tmp_path / "out", "r.jsonl", SHIPPED)
-    item = {"parts": [{"text": "{version} {count} {peak}"}, {"text": " {peak_date}"}, {"text": " {ratio:.3f}"}]}
+    item = {"parts": [{"text": "{version} {count} {peak}"}, {"text": " {peak_date}"}, {"text": " {per_install:.3f}"}]}
 
     assert rendered(tmp_path, version_downloads_line(item=item, join=" · ", text="{items}")) == [
-        "1.2.0b3 0 0 0.000 · 1.2.0b 2 2 2026-09-24 0.400 · 1.1.0 9 9 2026-09-24 0.020"
-        " · 1.1.0-beta 2 4 2026-09-22 0.308 · 1.0.0 5 8 2026-09-20 0.026 · 0.9.0 0 0 0.000"
+        "1.2.0b3 0 0 · 1.2.0b 2 2 2026-09-24 2.500 · 1.1.0 9 9 2026-09-24 50.556"
+        " · 1.1.0-beta 2 4 2026-09-22 3.250 · 1.0.0 5 8 2026-09-20 38.625 · 0.9.0 0 0"
     ]
 
 
-def test_version_downloads_ratio_can_show_only_for_the_releases_a_pattern_names(tmp_path: Path) -> None:
-    """A per-release ratio blank for prereleases and older releases, across a move to calendar versions."""
+def test_version_downloads_per_install_can_show_only_for_the_releases_a_pattern_names(tmp_path: Path) -> None:
+    """Downloads per install blank for prereleases and older releases, across a move to calendar versions."""
     seed(tmp_path / "out", "installs.jsonl", [{"date": "2027-01-20", "versions": {"2027.1.0": 40, "3.14.15": 97}}])
     releases = [
         release("v2027.1.0", "2027-01-10T08:00:00Z", [200]),
@@ -984,15 +984,15 @@ def test_version_downloads_ratio_can_show_only_for_the_releases_a_pattern_names(
     item = {
         "parts": [
             {"text": "| {version} | {peak} | "},
-            {"text": "{ratio:.2f}", "when": [["version", "~", stable]]},
+            {"text": "{per_install:.1f}x", "when": [["version", "~", stable]]},
             {"text": " |"},
         ]
     }
 
     assert rendered(tmp_path, version_downloads_line(item=item)) == [
-        "| 2027.1.0 | 40 | 0.20 |",
+        "| 2027.1.0 | 40 | 5.0x |",
         "| 2027.1.0-beta.1 | 0 |  |",
-        "| 3.14.15 | 97 | 0.17 |",
+        "| 3.14.15 | 97 | 5.9x |",
         "| 3.13.1 | 0 |  |",
     ]
 

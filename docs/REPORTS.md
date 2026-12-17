@@ -275,8 +275,8 @@ The items aggregates:
   - Item fields: `version` (or its group, `1.3.0-beta`), `count` (its
     installs) and `downloads`, each 0 for none; `peak`, its most installs
     in any row (a group's added up in the row), and `peak_date`, the first
-    day of it, none for 0; and `ratio`, the peak over the downloads, none
-    without downloads. Default item `{version}: {count} installs,
+    day of it, none for 0; and `per_install`, the downloads over the peak,
+    none for 0. Default item `{version}: {count} installs,
     {downloads} downloads`, a line each.
   - Fields: `total` and `downloads`, of the items matched.
 
