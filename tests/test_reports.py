@@ -677,6 +677,10 @@ WHEN = {
     "a_list_by_its_length": (["row.list", ">", 1], True),
     "no_value_fails": (["row.missing", "!=", 1], False),
     "text_does_not_order": (["row.name", ">", 1], False),
+    "matches": (["row.name", "~", "^x$"], True),
+    "does_not_match": (["row.name", "~", "^y"], False),
+    "a_number_matches_as_text": (["value", "~", "^10"], True),
+    "no_value_does_not_match": (["row.missing", "~", ""], False),
 }
 
 
@@ -945,6 +949,52 @@ def test_version_downloads_total_every_install_and_download(tmp_path: Path) -> N
     line = version_downloads_line(item="{version}", join="", text="| Total | {total} | {downloads} |")
 
     assert rendered(tmp_path, line) == ["| Total | 18 | 805 |"]
+
+
+def test_version_downloads_give_each_versions_peak_its_first_day_and_its_ratio_to_downloads(tmp_path: Path) -> None:
+    """A version's peak is its highest count in any row, a group's the highest of its counts added up in a row;
+    the ratio is the peak over the downloads, none without downloads."""
+    history: list[dict[str, Any]] = [
+        {"date": "2026-09-20", "versions": {"1.0.0": 8, "1.1.0-beta.1": 3}},
+        {"date": "2026-09-21"},
+        {"date": "2026-09-22", "versions": {"1.0.0": 8, "1.1.0-beta.1": 1, "1.1.0-beta.2": 3}},
+        *INSTALLED,
+    ]
+    seed(tmp_path / "out", "installs.jsonl", history)
+    seed(tmp_path / "out", "r.jsonl", SHIPPED)
+    item = {"parts": [{"text": "{version} {count} {peak}"}, {"text": " {peak_date}"}, {"text": " {ratio:.3f}"}]}
+
+    assert rendered(tmp_path, version_downloads_line(item=item, join=" · ", text="{items}")) == [
+        "1.2.0b3 0 0 0.000 · 1.2.0b 2 2 2026-09-24 0.400 · 1.1.0 9 9 2026-09-24 0.020"
+        " · 1.1.0-beta 2 4 2026-09-22 0.308 · 1.0.0 5 8 2026-09-20 0.026 · 0.9.0 0 0 0.000"
+    ]
+
+
+def test_version_downloads_ratio_can_show_only_for_the_releases_a_pattern_names(tmp_path: Path) -> None:
+    """A per-release ratio blank for prereleases and older releases, across a move to calendar versions."""
+    seed(tmp_path / "out", "installs.jsonl", [{"date": "2027-01-20", "versions": {"2027.1.0": 40, "3.14.15": 97}}])
+    releases = [
+        release("v2027.1.0", "2027-01-10T08:00:00Z", [200]),
+        release("v2027.1.0-beta.1", "2027-01-02T08:00:00Z", [5], prerelease=True),
+        release("v3.14.15", "2026-12-01T08:00:00Z", [573]),
+        release("v3.13.1", "2026-07-01T08:00:00Z", [15]),
+    ]
+    seed(tmp_path / "out", "r.jsonl", [{"date": "2027-01-20", "releases": releases}])
+    stable = r"^(3\.(1[4-9]|[2-9]\d)\.\d+|20\d\d\.\d+\.\d+)$"
+    item = {
+        "parts": [
+            {"text": "| {version} | {peak} | "},
+            {"text": "{ratio:.2f}", "when": [["version", "~", stable]]},
+            {"text": " |"},
+        ]
+    }
+
+    assert rendered(tmp_path, version_downloads_line(item=item)) == [
+        "| 2027.1.0 | 40 | 0.20 |",
+        "| 2027.1.0-beta.1 | 0 |  |",
+        "| 3.14.15 | 97 | 0.17 |",
+        "| 3.13.1 | 0 |  |",
+    ]
 
 
 def test_version_downloads_show_nothing_without_a_good_releases_row(tmp_path: Path) -> None:
@@ -1247,8 +1297,16 @@ PROBLEMS = {
     ),
     "bad_join": ([entry(lines=[{"parts": [{"text": "x"}], "join": 1}])], "[0].lines[0].join: must be a string"),
     "bad_when": (
+        [entry(lines=[{**LINE, "when": [["n", "in", 1]]}])],
+        "[0].lines[0].when[0]: must be [field, op, value], op one of <, <=, =, !=, >=, >, ~",
+    ),
+    "when_bad_pattern": (
+        [entry(lines=[{**LINE, "when": [["n", "~", "("]]}])],
+        "[0].lines[0].when[0]: must be [field, op, value], op one of <, <=, =, !=, >=, >, ~",
+    ),
+    "when_pattern_not_text": (
         [entry(lines=[{**LINE, "when": [["n", "~", 1]]}])],
-        "[0].lines[0].when[0]: must be [field, op, value], op one of <, <=, =, !=, >=, >",
+        "[0].lines[0].when[0]: must be [field, op, value], op one of <, <=, =, !=, >=, >, ~",
     ),
     "when_not_list": ([entry(lines=[{**LINE, "when": {"n": 1}}])], "[0].lines[0].when: must be a list"),
     "bad_replace": (

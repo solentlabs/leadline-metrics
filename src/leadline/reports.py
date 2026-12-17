@@ -71,6 +71,7 @@ OPS: dict[str, Callable[[Any, Any], bool]] = {
     "!=": operator.ne,
     ">=": operator.ge,
     ">": operator.gt,
+    "~": lambda value, pattern: re.search(pattern, str(value)) is not None,
 }
 MISSING = "-"  # a value a row doesn't have, in a series or a table cell
 WEEK = " (wk)"  # after the date of a week's row: the week's last day
@@ -363,6 +364,7 @@ def _condition_ok(condition: Any) -> bool:
         and _text(condition[0])
         and condition[1] in OPS
         and (condition[2] is None or isinstance(condition[2], (str, int, float)))
+        and (condition[1] != "~" or (isinstance(condition[2], str) and _pattern_ok(condition[2])))
     )
 
 
@@ -778,14 +780,14 @@ def _number(value: Any) -> bool:
 
 def _holds(conditions: Sequence[Sequence[Any]], fields: Fields) -> bool:
     """Whether every condition holds: a field with no value fails; a list or object compares by its length;
-    only numbers are ordered."""
+    only numbers are ordered; `~` matches a value as text."""
     for path, op, expected in conditions:
         value = _resolve(fields, path)
         if isinstance(value, (list, dict)):
             value = len(value)
         if value is None:
             return False
-        if op not in ("=", "!=") and not (_number(value) and _number(expected)):
+        if op not in ("=", "!=", "~") and not (_number(value) and _number(expected)):
             return False
         if not OPS[op](value, expected):
             return False
@@ -1027,8 +1029,9 @@ def _version_downloads(
 ) -> _Found | None:
     """Each version installed (the counts by version in the newest row) or released (in the newest good row of the
     `releases` file, its tag without a leading `v`; not a draft), grouped as `format_versions` groups them, newest
-    first, as items: its `version`, `count` of installs and `downloads`, 0 for none; `total` and `downloads`, of
-    those matched. None without a good `releases` row."""
+    first, as items: its `version`, `count` of installs and `downloads`, 0 for none; its `peak`, the most installs
+    in any row, `peak_date`, the first day of it (none for 0), and `ratio`, the peak over the downloads (none for no
+    downloads); `total` and `downloads`, of those matched. None without a good `releases` row."""
     versions = store.value(rows[-1], piece["field"])
     shipped = folder.rows(piece["releases"]).good
     if not isinstance(versions, dict) or not shipped:
@@ -1039,14 +1042,21 @@ def _version_downloads(
             version = release["tag"].lstrip("v")
             downloads[version] = downloads.get(version, 0) + _downloads(release)
     groups = sorted(_version_groups({*versions, *downloads}), key=lambda g: max(map(version_key, g[1])), reverse=True)
-    items = [
-        {
-            "version": label,
-            "count": sum(versions.get(version) or 0 for version in members),
-            "downloads": sum(downloads.get(version, 0) for version in members),
-        }
-        for label, members in groups
-    ]
+    items = []
+    for label, members in groups:
+        installs = sum(versions.get(version) or 0 for version in members)
+        shipped_downloads = sum(downloads.get(version, 0) for version in members)
+        peak, peak_date = _version_peak(rows, piece["field"], members)
+        items.append(
+            {
+                "version": label,
+                "count": installs,
+                "downloads": shipped_downloads,
+                "peak": peak,
+                "peak_date": peak_date,
+                "ratio": peak / shipped_downloads if shipped_downloads else None,
+            }
+        )
     matched, shown, _ = _selected(items, piece)
     fields = {
         "found": len(matched),
@@ -1054,6 +1064,18 @@ def _version_downloads(
         "downloads": sum(item["downloads"] for item in matched),
     }
     return _Found(fields, shown)
+
+
+def _version_peak(rows: Sequence[Row], field: str, members: Sequence[str]) -> tuple[int, str | None]:
+    """The most installs of the versions added up in any row, and the first day of it; none for 0."""
+    peak, day = 0, None
+    for row in rows:
+        counts = store.value(row, field)
+        if isinstance(counts, dict):
+            installs = sum(counts.get(version) or 0 for version in members)
+            if installs > peak:
+                peak, day = installs, row["date"]
+    return peak, day
 
 
 _KINDS: dict[str, Callable[[Folder, Sequence[Row], Mapping[str, Any], Fields, _Style], _Found | None]] = {

@@ -94,12 +94,14 @@ A `text` is a template: text with fields in braces.
 `when` is a list of `[field, op, value]`; the piece shows only where each
 holds.
 
-- `op` is one of `<`, `<=`, `=`, `!=`, `>=`, `>`.
+- `op` is one of `<`, `<=`, `=`, `!=`, `>=`, `>`, or `~`: the value, as
+  text, matches `value`, a Python regular expression.
 - `value` is a JSON number, string, `true`, `false` or `null`.
 - A field with no value fails. A list or an object compares by how many
   items it has. Only numbers are ordered.
 - Examples: `["count", ">", 2]`, `["change", "!=", 0]`,
-  `["row.queue.items", ">", 1]`.
+  `["row.queue.items", ">", 1]`, `["version", "~", "^\\d+\\.\\d+\\.\\d+$"]`
+  (a release, not a prerelease).
 
 ## Tables
 
@@ -271,8 +273,11 @@ The items aggregates:
   prereleases are added up with their installs. Nothing shows without a
   good row in `releases`.
   - Item fields: `version` (or its group, `1.3.0-beta`), `count` (its
-    installs) and `downloads`, each 0 for none. Default item `{version}:
-    {count} installs, {downloads} downloads`, a line each.
+    installs) and `downloads`, each 0 for none; `peak`, its most installs
+    in any row (a group's added up in the row), and `peak_date`, the first
+    day of it, none for 0; and `ratio`, the peak over the downloads, none
+    without downloads. Default item `{version}: {count} installs,
+    {downloads} downloads`, a line each.
   - Fields: `total` and `downloads`, of the items matched.
 
   A table, a line each, and its total:
