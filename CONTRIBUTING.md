@@ -13,6 +13,7 @@ make oracle  # the tests that need files outside the repo (below)
 make docs    # regenerate the docs that list the sources, from the packages and their READMEs
 make places  # refetch the standards behind src/leadline/places/ (countries, time zones, US states); review the diff
 make pyz     # dist/leadline.pyz: leadline as one file, for a host with Python 3.8+ and no pip
+make version V=X.Y.Z  # cut a version: set it, date the changelog, run every gate (docs/RELEASING.md)
 ```
 
 - The package runs on Python 3.8 and later, with the standard library
@@ -59,11 +60,12 @@ make pyz     # dist/leadline.pyz: leadline as one file, for a host with Python 3
 - The actions the workflows use are named by their version (`@v7`), which
   reads at a glance. Dependabot proposes each newer version as a pull request
   to review.
-- A version is a commit on `main`
+- A change adds its CHANGELOG.md entry under `## Unreleased`. A version is
+  a commit on `main` that `make version` prepares
   ([docs/RELEASING.md](docs/RELEASING.md#versions)). A release is a pushed
   tag, `v<version>`, which CI's gate and `release.yml` turn into a PyPI
   upload; only the maintainer pushes one
   ([docs/RELEASING.md](docs/RELEASING.md#publishing-to-pypi)).
-- After a version bump, run `make setup`. The dev venv's installed
-  metadata must match the new version: `test_packaging`'s
+- `make version` runs `make setup` after setting the version: the dev
+  venv's installed metadata must match it, and `test_packaging`'s
   `test_installed_version` compares them.

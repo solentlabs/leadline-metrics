@@ -2,7 +2,7 @@
 `--on`, the tagged commit is in the history of a branch (main).
 
 release.yml runs it before building, so a tag that disagrees, or sits on a commit that never reached main,
-publishes nothing (docs/RELEASING.md, "Release"). The version is read from src/leadline/__init__.py as
+publishes nothing (docs/RELEASING.md, "Publishing to PyPI"). The version is read from src/leadline/__init__.py as
 hatchling reads it.
 
     python tools/check_release.py vX.Y.Z [--on origin/main]    # exit 0, or 1 naming each problem

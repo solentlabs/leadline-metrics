@@ -3,7 +3,7 @@
 # are in .leadline-local.json (see .leadline-local.example.json). Run both before calling a change done.
 VENV := .venv/bin
 
-.PHONY: setup check test oracle goldens docs places lint format type-check pyz
+.PHONY: setup check test oracle goldens docs places lint format type-check pyz version
 
 # Dev venv needs Python 3.10+ (current pytest); the package itself runs on 3.8+.
 setup:
@@ -43,6 +43,16 @@ lint:
 format:
 	$(VENV)/ruff check --fix .
 	$(VENV)/ruff format .
+
+# Cuts a version (docs/RELEASING.md, "Versions"): sets it and dates CHANGELOG.md's Unreleased changes, then runs
+# every gate, stopping at the first that fails. It never commits, tags or pushes. `make version V=0.9.12`.
+version:
+	@test -n "$(V)" || { echo "usage: make version V=X.Y.Z" >&2; exit 1; }
+	$(VENV)/python tools/cut_version.py $(V)
+	$(MAKE) setup
+	$(MAKE) check
+	$(MAKE) oracle
+	$(VENV)/python tools/check_release.py v$(V) --on origin/main
 
 # leadline as one file, dist/leadline.pyz, which `python3 leadline.pyz` runs (docs/RELEASING.md).
 pyz:

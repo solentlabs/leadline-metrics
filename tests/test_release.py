@@ -1,7 +1,7 @@
 """tools/check_release.py: a release's tag, the package version and CHANGELOG.md agree, or it stops.
 
 release.yml runs it before building, so a tag that disagrees with either publishes nothing
-(docs/RELEASING.md, "Release").
+(docs/RELEASING.md, "Publishing to PyPI").
 """
 
 from __future__ import annotations

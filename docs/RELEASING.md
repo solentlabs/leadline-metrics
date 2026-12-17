@@ -24,16 +24,24 @@ later and no pip.
 ## Versions
 
 A version is one commit on `main` that sets the version and its CHANGELOG
-heading. It doesn't publish anything.
+heading. It doesn't publish anything. Each change adds its entry under
+CHANGELOG.md's `## Unreleased` in its own commit; the version dates them.
 
 - **Version.** One home: `__version__` in `src/leadline/__init__.py`
   (SemVer), which hatchling reads.
 - **Changelog.** The version commit renames CHANGELOG.md's
-  `## Unreleased` to `## <version> - <date>` (`## 0.1.0 - 2026-10-05`).
+  `## Unreleased` to `## <version> - <date>` (`## 0.1.0 - 2026-10-05`)
+  and opens a fresh, empty `## Unreleased` above it.
 
-To cut a version: make that commit, run `make setup` so the dev venv
-matches the new version
-([CONTRIBUTING](../CONTRIBUTING.md#ci-and-releases)), and push `main`.
+To cut a version, with `main` pushed and the work tree clean, run `make
+version V=<version>`. `tools/cut_version.py` stops, changing nothing, when
+the version isn't X.Y.Z or newer than the current one, `## Unreleased` has
+no changes, or the work tree has uncommitted changes. Otherwise it sets the
+version and dates the heading, and the target runs, stopping at the first
+that fails: `make setup` (the dev venv must match the new version,
+[CONTRIBUTING](../CONTRIBUTING.md#ci-and-releases)), `make check`, `make
+oracle`, and `tools/check_release.py` with `--on origin/main`. It never
+commits, tags or pushes: review the change, commit it, and push `main`.
 
 ## Publishing to PyPI
 

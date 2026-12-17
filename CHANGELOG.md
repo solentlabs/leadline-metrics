@@ -3,6 +3,8 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions
 follow [SemVer](https://semver.org/).
 
+## Unreleased
+
 ## 0.9.11 - 2026-12-17
 
 - `version_downloads` items give each version's `peak`, its most installs
