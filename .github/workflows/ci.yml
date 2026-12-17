@@ -6,6 +6,8 @@ on:
   pull_request:
   # release.yml runs this same gate on the tag before it publishes.
   workflow_call:
+  # Run by hand (Actions, CI, Run workflow): the same gate, plus macOS.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -30,10 +32,8 @@ jobs:
         # 26.04, which ubuntu-latest becomes in late 2026 (docs/ARCHITECTURE_DECISIONS.md).
         os: [ubuntu-24.04]
         python-version: ["3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
-        # macOS and Windows on the newest Python; tests of the script's code skip on Windows (docs/TESTING.md).
+        # Windows on the newest Python; tests of the script's code skip on Windows (docs/TESTING.md).
         include:
-          - os: macos-latest
-            python-version: "3.14"
           - os: windows-latest
             python-version: "3.14"
     steps:
@@ -41,5 +41,18 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
+      - run: python -m pip install -e ".[test]"
+      - run: python -m pytest
+
+  # macOS only when CI is run by hand: GitHub's macOS runners are often unavailable, and a job that never gets
+  # one is cancelled, failing CI over nothing in the code (docs/ARCHITECTURE_DECISIONS.md).
+  test-macos:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
       - run: python -m pip install -e ".[test]"
       - run: python -m pytest

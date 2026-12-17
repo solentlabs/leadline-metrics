@@ -130,8 +130,8 @@ it records that date as a failure row, "pypistats has not published" it,
 which the next run fills in.
 
 The code uses only the standard library and no Unix-only calls. CI tests
-it on Linux, on Python 3.8 through 3.14, and on macOS and Windows, on
-Python 3.14.
+it on Linux, on Python 3.8 through 3.14, and on Windows, on Python 3.14;
+macOS, on Python 3.14, is tested on request.
 
 ### Linux and macOS: cron
 

@@ -113,8 +113,10 @@ the three files and resolves a country and a zone from them.
 
 ## Operating systems
 
-CI runs the tests on Linux with Python 3.8 through 3.14, and on macOS and
-Windows with 3.14. On Windows, two kinds skip, with the reason:
+CI runs the tests on Linux with Python 3.8 through 3.14, and on Windows with
+3.14. macOS with 3.14 runs only when CI is run by hand (Actions, CI, Run
+workflow), as GitHub's macOS runners are often unavailable (ADR: macOS is
+tested on request). On Windows, two kinds skip, with the reason:
 
 - **The script's code.** The script, its Python heredocs and the harness's
   shims run on Linux, so the tests that run them

@@ -55,7 +55,8 @@ make version V=X.Y.Z  # cut a version: set it, date the changelog, run every gat
 ## CI and releases
 
 - CI runs `make check`, then the tests on Linux with Python 3.8 through
-  3.14, and on macOS and Windows with 3.14
+  3.14, and on Windows with 3.14. Run CI by hand (Actions, CI, Run
+  workflow) to test on macOS too
   ([docs/TESTING.md](docs/TESTING.md#operating-systems)).
 - The actions the workflows use are named by their version (`@v7`), which
   reads at a glance. Dependabot proposes each newer version as a pull request
