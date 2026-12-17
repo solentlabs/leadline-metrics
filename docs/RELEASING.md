@@ -1,6 +1,8 @@
 # Releasing
 
-How a version reaches PyPI, and how the one-file build is made.
+How the one-file build is made, how a version is cut, and how a version
+reaches PyPI. Cutting a version and publishing it are separate steps:
+pushing a tag publishes.
 
 ## The one-file build
 
@@ -16,26 +18,35 @@ later and no pip.
   Python CI tests.
 - **Versions.** Each run records the package version and a config hash in
   `health.jsonl` ([Health](ARCHITECTURE.md#health)), so a night's rows name
-  the code that wrote them. A build from a tagged commit makes that version
-  name one commit.
+  the code that wrote them. A [version](#versions) is one commit on `main`,
+  so a build of it names that commit.
 
-## Release
+## Versions
 
-A release is a version of `leadline-metrics` on PyPI, built from a git tag.
-It publishes the package only, not `leadline.pyz`.
+A version is one commit on `main` that sets the version and its CHANGELOG
+heading. It doesn't publish anything.
 
 - **Version.** One home: `__version__` in `src/leadline/__init__.py`
   (SemVer), which hatchling reads.
-- **Tag.** `v` and that version (`v0.1.0`).
-- **Changelog.** The tagged commit has renamed CHANGELOG.md's
+- **Changelog.** The version commit renames CHANGELOG.md's
   `## Unreleased` to `## <version> - <date>` (`## 0.1.0 - 2026-10-05`).
+
+To cut a version: make that commit, run `make setup` so the dev venv
+matches the new version
+([CONTRIBUTING](../CONTRIBUTING.md#ci-and-releases)), and push `main`.
+
+## Publishing to PyPI
+
+A release is a version of `leadline-metrics` on PyPI, built from a git tag,
+`v` and the version (`v0.1.0`). It publishes the package only, not
+`leadline.pyz`. Only the maintainer pushes a tag, and only when publishing
+is meant; an agent never does (`.claude/settings.json` denies tag pushes).
+
 - **Wheel.** The package alone: no runtime dependencies, Python 3.8 or
   later, the `leadline` command, and a license expression with no license
   classifier, as PyPI requires (`tests/test_packaging.py`).
 
-To release: set the version and the CHANGELOG heading in one commit on
-`main`, run `make setup` so the dev venv matches the new version
-([CONTRIBUTING](../CONTRIBUTING.md#ci-and-releases)), then push the tag:
+To publish a [version](#versions) already on `main`, push its tag:
 
 ```bash
 git tag v<version>

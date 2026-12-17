@@ -59,9 +59,11 @@ make pyz     # dist/leadline.pyz: leadline as one file, for a host with Python 3
 - The actions the workflows use are named by their version (`@v7`), which
   reads at a glance. Dependabot proposes each newer version as a pull request
   to review.
-- A release is a pushed tag, `v<version>`, which CI's gate and
-  `release.yml` turn into a PyPI upload
-  ([docs/RELEASING.md](docs/RELEASING.md#release)).
+- A version is a commit on `main`
+  ([docs/RELEASING.md](docs/RELEASING.md#versions)). A release is a pushed
+  tag, `v<version>`, which CI's gate and `release.yml` turn into a PyPI
+  upload; only the maintainer pushes one
+  ([docs/RELEASING.md](docs/RELEASING.md#publishing-to-pypi)).
 - After a version bump, run `make setup`. The dev venv's installed
   metadata must match the new version: `test_packaging`'s
   `test_installed_version` compares them.

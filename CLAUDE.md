@@ -21,7 +21,7 @@ The goals are in `docs/ARCHITECTURE.md`, "Goals".
 | Config file, credentials | `docs/CONFIGURATION.md` |
 | Report blocks (`reports` setting) | `docs/REPORTS.md` |
 | Testing: scenarios, goldens, port tests, oracle | `docs/TESTING.md` |
-| The one-file build, release | `docs/RELEASING.md` |
+| The one-file build, cutting a version, publishing to PyPI | `docs/RELEASING.md` |
 | Decisions and rationale | `docs/ARCHITECTURE_DECISIONS.md` |
 | Adding a source (steps for a new platform) | `docs/ADDING_A_SOURCE.md` |
 | `trends.json`'s format and the `trends.html` viewer | `docs/TRENDS.md` |
@@ -43,6 +43,9 @@ The goals are in `docs/ARCHITECTURE.md`, "Goals".
    "pypistats.org is called only by the scheduled run").
 4. **No visitor IP addresses.** leadline keeps counts, never the addresses
    behind them, not even as an option.
+5. **A tag push publishes to PyPI; only the maintainer pushes one.** A
+   version is a commit on `main`, not a tag (`docs/RELEASING.md`). Agents
+   never push a tag; `.claude/settings.json` denies it.
 
 ## Engineering Principles
 
