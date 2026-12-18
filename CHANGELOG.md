@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+## 0.9.12 - 2026-12-18
+
 - goatcounter tries the week's total request up to three times, like its
   other requests, so a stray 404 no longer leaves the day's `window_total`
   null in a partial row. Rows are unchanged.
