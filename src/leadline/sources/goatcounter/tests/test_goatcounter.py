@@ -99,8 +99,9 @@ def run_scenario(scenario: Any, tmp_path: Path) -> port.PortRun:
 
 
 def three_pages(*, total: Any = None, refs: Any = None) -> list[Any]:
-    """The three pages' requests, in order, with the total's and the referrers' answers replaced where given."""
-    return [gc.hits(gc.THREE), total or gc.total(gc.THREE), *(refs or gc.REFERRERS), *gc.STATS]
+    """The three pages' requests, in order, with the total's and the referrers' answers (a list, one a try)
+    replaced where given."""
+    return [gc.hits(gc.THREE), *(total or [gc.total(gc.THREE)]), *(refs or gc.REFERRERS), *gc.STATS]
 
 
 # --- the contract ---
@@ -567,7 +568,7 @@ def test_an_unparseable_total_and_referrers_are_null_in_a_partial_row(tmp_path: 
     ids=["no total", "a null total", "a string", "a boolean", "a list"],
 )
 def test_a_total_it_cant_use_is_null_in_a_partial_row(tmp_path: Path, body: Any) -> None:
-    done = run(tmp_path, *three_pages(total=exchange(gc.TOTAL, body)))
+    done = run(tmp_path, *three_pages(total=[exchange(gc.TOTAL, body)]))
 
     reason = "total response had an unexpected shape"
     assert done.rows[FILE].splitlines(keepends=True)[-1] == partial(reason, window_total=None)
@@ -596,6 +597,16 @@ def test_a_referrers_request_is_tried_three_times_so_a_stray_404_costs_no_day(tm
     refs = [*tries, *gc.REFERRERS]
 
     done = run(tmp_path, *three_pages(refs=refs))
+
+    assert done.rows[FILE].splitlines(keepends=True)[-1] == yesterday()
+    assert done.sleeps == [10, 20]
+    assert (done.status, done.ctx.critical) == (0, [])
+
+
+def test_the_total_request_is_tried_three_times_so_a_stray_404_costs_no_day(tmp_path: Path) -> None:
+    tries = [exchange(gc.TOTAL, "", status=404), exchange(gc.TOTAL, "", status=500)]
+
+    done = run(tmp_path, *three_pages(total=[*tries, gc.total(gc.THREE)]))
 
     assert done.rows[FILE].splitlines(keepends=True)[-1] == yesterday()
     assert done.sleeps == [10, 20]
@@ -671,7 +682,7 @@ def test_a_rejected_stats_request_is_critical_with_its_partial_row(tmp_path: Pat
 
 @pytest.mark.parametrize("code", [401, 403])
 def test_a_rejected_optional_request_is_critical_with_its_partial_row(tmp_path: Path, code: int) -> None:
-    done = run(tmp_path, *three_pages(total=exchange(gc.TOTAL, "", status=code)))
+    done = run(tmp_path, *three_pages(total=[exchange(gc.TOTAL, "", status=code)]))
 
     reason = f"total request failed (HTTP {code}, empty body)"
     assert done.rows[FILE].splitlines(keepends=True)[-1] == partial(reason, window_total=None)
@@ -683,7 +694,7 @@ def test_a_rejected_optional_request_is_critical_with_its_partial_row(tmp_path: 
     ("responses", "row"),
     [
         (
-            three_pages(total=exchange(gc.TOTAL, "", status=404)),
+            three_pages(total=[exchange(gc.TOTAL, "", status=404)] * 3),
             partial("total request failed (HTTP 404, empty body)", window_total=None),
         ),
         (
@@ -709,7 +720,7 @@ def test_a_failed_part_keeps_the_value_an_earlier_run_got(tmp_path: Path) -> Non
     """An earlier run of the day got the total; this one fails to, keeps it, and the row is good."""
     earlier = yesterday().replace(NOW, "2026-09-23T08:00:00+00:00")
 
-    done = run(tmp_path, *three_pages(total=exchange(gc.TOTAL, "", status=500)), seed=BEFORE + earlier)
+    done = run(tmp_path, *three_pages(total=[exchange(gc.TOTAL, "", status=500)] * 3), seed=BEFORE + earlier)
 
     assert done.rows == {FILE: BEFORE + earlier}  # nothing changed, so the earlier run's row is not touched
     assert f"Kept the stored window_total for 2026-09-22 in {FILE}, which this run failed to get" in done.log

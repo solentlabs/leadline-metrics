@@ -103,8 +103,14 @@ STATS = [stats(kind) for kind in KINDS]
 
 
 def retried(responses: Sequence[Exchange]) -> list[Exchange]:
-    """`responses` with each failed referrers answer twice more: the script asks once, leadline up to three times."""
-    again = [r for r in responses if "/stats/hits/" in r["request"]["url"] and r["response"].get("status", 500) >= 400]
+    """`responses` with each failed total or referrers answer twice more: the script asks once, leadline up to three
+    times."""
+    asked_once = ("/stats/total?", "/stats/hits/")
+    again = [
+        r
+        for r in responses
+        if any(part in r["request"]["url"] for part in asked_once) and r["response"].get("status", 500) >= 400
+    ]
     return [*responses, *again, *again]
 
 

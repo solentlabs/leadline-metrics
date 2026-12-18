@@ -92,9 +92,9 @@ def _get(
     return ctx.http.request(url, headers=headers, attempts=attempts, require_body=require_body, recoverable=recoverable)
 
 
-def _total(ctx: Context, site: str, recoverable: Collection[int] = RECOVERABLE) -> int:
+def _total(ctx: Context, site: str, *, attempts: int = 1, recoverable: Collection[int] = RECOVERABLE) -> int:
     """GoatCounter's total for the week. Raises HttpError, or UnusableError for an answer without one."""
-    answer = read_json("total", _get(ctx, site, "stats/total", recoverable=recoverable))
+    answer = read_json("total", _get(ctx, site, "stats/total", attempts=attempts, recoverable=recoverable))
     if not (isinstance(answer, dict) and is_count(answer.get("total"))):
         raise unexpected("total")
     total: int = answer["total"]
@@ -116,7 +116,7 @@ def _collect(ctx: Context, entry: Any) -> None:
     failed: dict[str, list[str]] = {}  # each failure, as the reason names it, and the field it left null
     total: int | None = None
     try:
-        total = _total(ctx, site)
+        total = _total(ctx, site, attempts=ATTEMPTS)
     except HttpError as e:
         failed[_request_failed(ctx, site, file, "total", e)] = ["window_total"]
     except UnusableError as e:
